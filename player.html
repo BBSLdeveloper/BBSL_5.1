@@ -1,0 +1,2783 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<title>Giocatore - BBSL</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="stylesheet" href="src/styles.css" />
+<style>
+.loan-banner { margin-top:6px; font-size:13px; font-weight:600; letter-spacing:.3px; display:flex; align-items:center; gap:8px; background:rgba(255,255,255,0.18); padding:6px 10px; border-radius:12px; backdrop-filter:blur(4px); width:max-content; }
+.loan-banner img { width:26px; height:26px; object-fit:contain; border-radius:8px; background:#fff; padding:2px; }
+@media (prefers-color-scheme:dark){ .loan-banner{ background:rgba(0,0,0,0.28); } }
+tr.row-release { opacity:.55; transition:opacity .15s ease; }
+tr.row-release:hover { opacity:.85; }
+</style>
+</head>
+<body>
+<header class="global-top-bar site-nav">
+  <div class="left-group">
+    <button class="back-btn" aria-label="Indietro" title="Indietro" onclick="history.back()">◀</button>
+    <div class="brand"><span class="dot"></span><span>BBSL</span></div>
+  </div>
+  <nav aria-label="Navigazione principale">
+    <a href="home.html">Home</a>
+    <a href="clubs.html">Club</a>
+    <a href="competizioni.html">Competizioni</a>
+    <a href="listone.html">Listone</a>
+    <a href="asta.html">Asta</a>
+  <a href="mercato.html">Mercato</a>
+  <a href="albo.html">Albo d'oro</a>  <a href="savegame.html">Savegame</a>
+  </nav>
+</header>
+<main>
+  <section id="playerHero" class="hero" style="margin-top:0;">
+    <div class="club-hero-inner">
+      <div style="flex:1 1 480px; display:flex; align-items:center; gap:12px;">
+  <!-- Larger logo and no frame/background -->
+  <div id="playerLeftLogo" style="width:100px;height:100px;overflow:hidden;flex-shrink:0;background:transparent;border:none;display:flex;align-items:center;justify-content:center"></div>
+        <div style="flex:1 1 auto;">
+          <h1 id="playerName" style="display:inline-block;margin:0;vertical-align:middle;">Giocatore</h1>
+          <div style="display:inline-block;vertical-align:middle;margin-left:12px;" id="playerRoleBadge"></div>
+          <div id="playerHeroMeta" class="club-hero-meta" style="margin-top:8px"></div>
+        </div>
+      </div>
+      <div id="playerClubs" style="display:flex;gap:10px;align-items:center;flex-shrink:0;">
+        <!-- club logos for current clubs will be injected here -->
+      </div>
+      <div id="playerTools" style="display:flex;gap:8px;align-items:center;flex-shrink:0;margin-left:8px">
+        <!-- white pencil button will be injected here -->
+      </div>
+    </div>
+    <div class="stat-grid" id="playerStatGrid" style="margin-top:18px;">
+      <!-- stat cards injected here -->
+    </div>
+  </section>
+  <section class="panel">
+    <div>
+      <h3>Carriera & Eventi</h3>
+      <p style="margin:4px 0 12px 0;font-size:12px;color:var(--color-text-muted);display:flex;align-items:center;gap:6px;">
+        <span style="display:inline-flex;align-items:center;gap:4px;background:rgba(34,197,94,0.15);color:#166534;padding:2px 8px;border-radius:6px;font-weight:600;font-size:11px;">ORIG</span>
+        Storico della versione <strong>originale</strong> del giocatore. I doppioni hanno storie separate per i bonus legati alle operazioni di mercato.
+      </p>
+      <div id="playerEvents">Caricamento...</div>
+      <h3 style="margin-top:18px">Statistiche</h3>
+      <div id="playerStats">Caricamento statistiche...</div>
+      <div id="playerCompBreakdown" style="margin-top:12px"></div>
+      <div id="playerSeasonBreakdown" style="margin-top:12px"></div>
+  <div id="playerClubBreakdown" style="margin-top:12px"></div>
+      <div id="playerStatNotes" style="margin-top:8px;font-size:12px;color:var(--color-text-muted);"></div>
+      <div style="margin-top:6px">
+        <button id="btnShowCountedMatches" style="font-size:11px;padding:4px 8px;border-radius:6px;border:1px solid var(--color-border-soft);background:var(--color-surface-alt);cursor:pointer;">Mostra partite conteggiate (debug)</button>
+      </div>
+    </div>
+  </section>
+  <div class="panel-row">
+    <section class="panel panel-equal" id="quotePanel">
+      <h2>Quotazione</h2>
+      <div id="quoteMain">
+        <div id="quoteContainer">
+          <div id="quoteChartWrap" style="padding:12px 0;"></div>
+          <div id="quoteNotes" style="margin-top:10px;font-size:13px;color:var(--color-text-muted);"></div>
+          <div id="quoteSamples" style="margin-top:12px;"></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel panel-equal" id="curiosityPanel">
+      <h2>Curiosità</h2>
+      <aside id="curiosityBox" class="curiosity-box">
+        <!-- curiosities injected here -->
+      </aside>
+    </section>
+  </div>
+</main>
+<div id="modalRoot"></div>
+<script type="module">
+import { ensureAuth } from './src/js/auth.js';
+import { initData, getPlayerLogForGroup, updatePlayerLogEvent, appendPlayerLogEvent, repairOriginalityAndCanonical } from './src/js/storage.js';
+import { announce } from './src/js/ui.js';
+import { processExpiredLoans } from './src/js/model.js';
+
+// Helper: calcola anno inizio stagione (ago-dic = anno corrente, gen-lug = anno precedente)
+function getSeasonStartYear(date) {
+  const d = date ? new Date(date) : new Date();
+  const year = d.getFullYear();
+  const month = d.getMonth();
+  return month >= 7 ? year : year - 1;
+}
+
+(async ()=>{
+  await ensureAuth();
+  // Auto-refresh the page when global data changes elsewhere (e.g., ORIG/DUP toggles)
+  try {
+    let __pendingReload = null;
+    window.addEventListener('bbslDataUpdated', ()=> {
+      if(__pendingReload) return;
+      __pendingReload = setTimeout(()=>{ __pendingReload=null; location.reload(); }, 200);
+    });
+  } catch(_){ }
+  // Load data and basic context
+  let data = await initData();
+  try { processExpiredLoans(data); } catch(_){ }
+  // Autoriparazione disabilitata: l'originalità è ora sticky e non va mutata automaticamente al caricamento pagina
+  // try { if(!window.__repairedOnce){ window.__repairedOnce=true; await repairOriginalityAndCanonical(data); data = JSON.parse(localStorage.getItem('bbslData')) || data; } } catch(_){ }
+  try {
+    window.data = data;
+    // Expose log APIs to the non-module popup script
+    window.getPlayerLogForGroup = getPlayerLogForGroup;
+    window.updatePlayerLogEvent = updatePlayerLogEvent;
+    window.appendPlayerLogEvent = appendPlayerLogEvent;
+  } catch(_){ }
+  const params = new URLSearchParams(location.search);
+  const pid = params.get('id') || params.get('pid') || '';
+  const nameEl = document.getElementById('playerName');
+  const eventsEl = document.getElementById('playerEvents');
+  const detailsEl = document.getElementById('playerEvents');
+  function findCanonicalPlayerId(pid, data){ return pid; }
+  // Prefer an explicit canonicalMap generated at data init; fallback to local heuristic
+  const canonicalMap = (data.meta && data.meta.canonicalMap) ? data.meta.canonicalMap : {};
+  const canonicalFromMap = canonicalMap[pid];
+  const canonicalPid = canonicalFromMap || findCanonicalPlayerId(pid, data);
+  let targetPid = canonicalPid || pid;
+  // SAFEGUARD: se l'id scelto non ha alcuna roster entry original ma esiste un altro id omonimo che ce l'ha, usa quello.
+  try {
+    const candidateHasOrig = (data.clubs||[]).some(c=> (c.roster||[]).some(r=> r.playerId===targetPid && r.original));
+    if(!candidateHasOrig){
+      // cerca gruppo omonimo
+      const cur = (data.players||[]).find(p=> p.id===targetPid);
+      const norm = cur && cur.name ? cur.name.trim().toLowerCase() : null;
+      if(norm){
+        const withOrig = (data.players||[]).filter(pp=> pp && pp.name && pp.name.trim().toLowerCase()===norm && (data.clubs||[]).some(c=> (c.roster||[]).some(r=> r.playerId===pp.id && r.original)));
+        if(withOrig.length){
+          // scegli earliest roster timestamp
+            let best = withOrig[0]; let bestTs = Infinity;
+            withOrig.forEach(pp=>{
+              let earliest = Infinity;
+              (data.clubs||[]).forEach(c=> (c.roster||[]).forEach(r=>{ if(r.playerId===pp.id && r.original){ const t = Date.parse(r.signedAt||r.addedAt||r.ts||`${r.startSeason||9999}-08-30`); if(!isNaN(t) && t<earliest) earliest=t; }}));
+              if(earliest < bestTs){ bestTs = earliest; best = pp; }
+            });
+            if(best && best.id) targetPid = best.id;
+        }
+      }
+    }
+  } catch(e){ console.warn('canonical override safeguard failed', e); }
+
+  data.meta = data.meta || {};
+  const allTime = Array.isArray(data.meta.allTime) ? data.meta.allTime.map(s=>s.id) : [];
+  if(!allTime.includes(targetPid)){
+    nameEl.textContent = 'Giocatore non nell\'All-time';
+    detailsEl.innerHTML = `<p>Il giocatore richiesto (${pid}) non fa parte del listone All-time (mostriamo la carriera dell'ORIG.).</p><p><a href="listone.html">Torna al Listone</a></p>`;
+    eventsEl.innerHTML = '';
+    return;
+  }
+
+  // DEBUG: verifica lo stato delle migrazioni
+  console.log('[player] Migrations status:', data.meta?.migrations);
+  console.log('[player] PlayerEventLog keys:', Object.keys(data.meta?.playerEventLog || {}));
+
+  const player = data.players.find(p=>p.id===targetPid) || data.meta.allTime.find(s=>s.id===targetPid) || { id:targetPid, name:targetPid };
+  nameEl.textContent = player.name || targetPid;
+  
+  // Helper globale: determina il club ORIG per giocatori che hanno lasciato la Serie A
+  // Se il player non è più nel roster di nessun club, usa il PRIMO join_club nella history (l'originale)
+  let _firstOrigClubId = null;
+  const _globalHistoryOrigClubs = new Set();
+  const _isPlayerStillInRoster = (data.clubs||[]).some(c=> (c.roster||[]).some(r=> r.playerId===targetPid && r.original));
+  
+  try {
+    const plObj = data.players.find(p=> p.id===targetPid);
+    if(plObj && Array.isArray(plObj.history)){
+      // Se il player è ancora nel roster, includi tutti i club dalla history
+      // Altrimenti, identifica solo il PRIMO club (l'originale vero)
+      if(_isPlayerStillInRoster){
+        plObj.history.forEach(ev => {
+          if(!ev || !ev.clubId) return;
+          if((ev.type==='join_club' || ev.type==='renew_contract' || ev.type==='original_promotion') && ev.originalQuote!=null) _globalHistoryOrigClubs.add(ev.clubId);
+          if(ev.type==='leave_league' || ev.type==='release') _globalHistoryOrigClubs.add(ev.clubId);
+        });
+      } else {
+        // Player ha lasciato la Serie A: trova il PRIMO club (l'originale) usando signedAt dai backup delle operazioni
+        // Cerca tra le operazioni lascia_serie_a per trovare quella con signedAt più antico
+        const leaveOps = (data.marketOperations||[]).filter(op => {
+          if(op.type !== 'lascia_serie_a' || !Array.isArray(op.players)) return false;
+          const canon = (id)=> (data.meta && data.meta.canonicalMap && data.meta.canonicalMap[id]) || id;
+          return op.players.some(px=> px && (canon(px.playerId)===targetPid || canon(px.id)===targetPid));
+        });
+        
+        if(leaveOps.length > 0){
+          // Trova l'operazione con signedAt più antico (primo club = originale)
+          let bestOp = leaveOps[0];
+          let bestTs = Infinity;
+          leaveOps.forEach(op => {
+            try {
+              if(op.backup && Array.isArray(op.backup.players)){
+                const px = op.backup.players.find(p=> p.playerId === targetPid);
+                if(px && px.preA && px.preA.signedAt){
+                  const ts = Date.parse(px.preA.signedAt);
+                  if(!isNaN(ts) && ts < bestTs){ bestTs = ts; bestOp = op; }
+                }
+              }
+            } catch(_){}
+          });
+          _firstOrigClubId = bestOp.clubA;
+          _globalHistoryOrigClubs.add(_firstOrigClubId);
+        } else {
+          // Fallback: usa array order dalla history
+          const joins = plObj.history.filter(ev=> ev && ev.type==='join_club' && ev.originalQuote!=null);
+          if(joins.length > 0){
+            _firstOrigClubId = joins[0].clubId;
+            _globalHistoryOrigClubs.add(_firstOrigClubId);
+          }
+        }
+      }
+    }
+  } catch(_){}
+  
+  // --- Timeline originalità per gestire trasferimenti di originalità ---
+  // Costruisce una lista di periodi in cui ogni club ha avuto l'originalità
+  const _origTimeline = []; // [{clubId, from: Date|null, to: Date|null}]
+  try {
+    const plObj = data.players.find(p=> p.id===targetPid);
+    
+    // Ottieni anche il log del player per trovare eventi snapshot
+    let playerLog = [];
+    try { playerLog = getPlayerLogForGroup(data, targetPid) || []; } catch(_){ }
+    
+    // Combina history del player con eventi rilevanti dal log
+    let combinedEvents = [];
+    if(plObj && Array.isArray(plObj.history)){
+      combinedEvents = plObj.history.slice();
+    }
+    // Aggiungi eventi snapshot dal log (acquisizioni da asta)
+    playerLog.forEach(ev => {
+      if(ev && ev.type === 'snapshot' && ev.clubId && ev.date){
+        combinedEvents.push({ type: 'snapshot', date: ev.date, clubId: ev.clubId, source: 'log' });
+      }
+    });
+    
+    if(combinedEvents.length > 0){
+      // Ordina eventi per data
+      const sortedHistory = combinedEvents.sort((a,b)=> {
+        const da = a.date ? new Date(a.date) : new Date(0);
+        const db = b.date ? new Date(b.date) : new Date(0);
+        return da - db;
+      });
+      
+      // Trova il primo club ORIG (join_club con originalQuote o prima acquisizione asta)
+      let currentOrigClub = null;
+      let currentOrigFrom = null;
+      
+      // FALLBACK: se non troviamo join_club con originalQuote, usiamo _firstOrigClubId calcolato sopra
+      // e cerchiamo la data del primo roster entry o asta
+      let fallbackOrigClubId = _firstOrigClubId;
+      let fallbackOrigFromDate = null;
+      
+      // Se _firstOrigClubId non è impostato, cerca tra i club ORIG registrati nella history
+      // o nel roster attuale
+      if(!fallbackOrigClubId){
+        // PRIMA: cerca eventi lose_originality nella history - il club che ha perso l'originalità
+        // per primo ERA il club ORIG originale (prima di trasferimenti)
+        const firstLoseEvent = sortedHistory.find(ev => ev && ev.type === 'lose_originality');
+        if(firstLoseEvent && firstLoseEvent.clubId){
+          fallbackOrigClubId = firstLoseEvent.clubId;
+        }
+        
+        // Se non c'è lose_originality, cerca in _globalHistoryOrigClubs (calcolato sopra)
+        if(!fallbackOrigClubId && _globalHistoryOrigClubs.size > 0){
+          // Trova quello con la data più antica nella history
+          let earliestClub = null;
+          let earliestDate = Infinity;
+          for(const cid of _globalHistoryOrigClubs){
+            for(const ev of sortedHistory){
+              if(ev && ev.clubId === cid && ev.date){
+                const d = Date.parse(ev.date);
+                if(!isNaN(d) && d < earliestDate){
+                  earliestDate = d;
+                  earliestClub = cid;
+                }
+              }
+            }
+          }
+          if(earliestClub) fallbackOrigClubId = earliestClub;
+        }
+        
+        // Se ancora non trovato, cerca il club ORIG nel roster attuale (nessun trasferimento avvenuto)
+        if(!fallbackOrigClubId){
+          for(const c of (data.clubs||[])){
+            if(!c.roster) continue;
+            const rEntry = c.roster.find(r=> r.playerId===targetPid && r.original);
+            if(rEntry){
+              fallbackOrigClubId = c.id;
+              break;
+            }
+          }
+        }
+      }
+      
+      // Cerca data del primo acquisto: roster signedAt, asta confermata, o primo evento
+      if(fallbackOrigClubId){
+        // 1. Cerca in roster del club
+        try {
+          const clubObj = (data.clubs||[]).find(c=> c.id===fallbackOrigClubId);
+          if(clubObj && Array.isArray(clubObj.roster)){
+            const rEntry = clubObj.roster.find(r=> r.playerId===targetPid);
+            if(rEntry){
+              const sa = rEntry.signedAt || rEntry.addedAt || rEntry.ts;
+              if(sa) fallbackOrigFromDate = new Date(sa);
+            }
+          }
+        } catch(_){}
+        
+        // 2. Cerca in auctionsConfirmed
+        if(!fallbackOrigFromDate){
+          try {
+            const confirmed = data.meta?.auctionsConfirmed || {};
+            Object.entries(confirmed).forEach(([key, snap])=>{
+              if(!snap || !snap.clubs) return;
+              const arr = snap.clubs[fallbackOrigClubId];
+              if(Array.isArray(arr) && arr.some(it=> it.playerId===targetPid)){
+                const when = snap.confirmedAt || (data.meta?.auctionDates?.[key]);
+                if(when && (!fallbackOrigFromDate || new Date(when) < fallbackOrigFromDate)){
+                  fallbackOrigFromDate = new Date(when);
+                }
+              }
+            });
+          } catch(_){}
+        }
+        
+        // 3. Fallback: usa data del primo evento nella history per quel club
+        if(!fallbackOrigFromDate){
+          for(const ev of sortedHistory){
+            if(ev && ev.clubId === fallbackOrigClubId && ev.date){
+              fallbackOrigFromDate = new Date(ev.date);
+              break;
+            }
+          }
+        }
+        
+        // 4. Ultima risorsa: inizio app
+        if(!fallbackOrigFromDate) fallbackOrigFromDate = new Date(0);
+      }
+      
+      for(const ev of sortedHistory){
+        if(!ev) continue;
+        
+        // Prima acquisizione come ORIG: join_club con originalQuote OPPURE snapshot per il fallbackOrigClubId
+        const isOrigAcquisition = (ev.type === 'join_club' && ev.originalQuote != null) ||
+                                   (ev.type === 'snapshot' && fallbackOrigClubId && ev.clubId === fallbackOrigClubId);
+        if(isOrigAcquisition && !currentOrigClub){
+          currentOrigClub = ev.clubId;
+          currentOrigFrom = ev.date ? new Date(ev.date) : new Date(0);
+        } else if(ev.type === 'gain_originality'){
+          // Chiudi il periodo precedente se esiste
+          if(currentOrigClub){
+            _origTimeline.push({
+              clubId: currentOrigClub,
+              from: currentOrigFrom,
+              to: ev.date ? new Date(ev.date) : new Date()
+            });
+          }
+          // Inizia nuovo periodo per il club che riceve l'originalità
+          currentOrigClub = ev.clubId;
+          currentOrigFrom = ev.date ? new Date(ev.date) : new Date();
+        } else if(ev.type === 'lose_originality' && ev.clubId === currentOrigClub){
+          // Il club perde l'originalità - chiudi il suo periodo
+          _origTimeline.push({
+            clubId: currentOrigClub,
+            from: currentOrigFrom,
+            to: ev.date ? new Date(ev.date) : new Date()
+          });
+          currentOrigClub = null;
+          currentOrigFrom = null;
+        } else if(ev.type === 'leave_league' && ev.clubId === currentOrigClub){
+          // Il giocatore lascia la Serie A - chiudi il periodo
+          _origTimeline.push({
+            clubId: currentOrigClub,
+            from: currentOrigFrom,
+            to: ev.date ? new Date(ev.date) : new Date()
+          });
+          currentOrigClub = null;
+          currentOrigFrom = null;
+        }
+      }
+      
+      // Se non abbiamo trovato il primo club ORIG dalla history ma abbiamo un fallback, usalo
+      if(_origTimeline.length === 0 && !currentOrigClub && fallbackOrigClubId){
+        // Cerca il primo evento gain_originality per chiudere il periodo del fallback
+        const firstGainEvent = sortedHistory.find(ev => ev && ev.type === 'gain_originality');
+        if(firstGainEvent){
+          // Il fallback club ha perso l'originalità
+          _origTimeline.push({
+            clubId: fallbackOrigClubId,
+            from: fallbackOrigFromDate,
+            to: firstGainEvent.date ? new Date(firstGainEvent.date) : new Date()
+          });
+          // Il club che ha ricevuto l'originalità
+          currentOrigClub = firstGainEvent.clubId;
+          currentOrigFrom = firstGainEvent.date ? new Date(firstGainEvent.date) : new Date();
+        } else {
+          // Nessun trasferimento di originalità: il fallback club è ancora ORIG
+          currentOrigClub = fallbackOrigClubId;
+          currentOrigFrom = fallbackOrigFromDate;
+        }
+      }
+      
+      // Se c'è ancora un club ORIG attivo, aggiungi periodo fino a oggi
+      if(currentOrigClub){
+        _origTimeline.push({
+          clubId: currentOrigClub,
+          from: currentOrigFrom,
+          to: null // ancora attivo
+        });
+      }
+    }
+  } catch(e){ console.warn('Errore costruzione timeline originalità', e); }
+  
+  // DEBUG: stampa la timeline
+  console.log('[player] _origTimeline:', JSON.stringify(_origTimeline, null, 2));
+  console.log('[player] _firstOrigClubId:', _firstOrigClubId);
+  console.log('[player] _globalHistoryOrigClubs:', [..._globalHistoryOrigClubs]);
+  
+  // Helper: verifica se un club era ORIG per il player in una specifica data
+  const isOrigClubForPlayerAtDate = (cid, date) => {
+    if(!date) return isOrigClubForPlayer(cid);
+    const d = date instanceof Date ? date : new Date(date);
+    
+    // Se la timeline è vuota, usa il fallback globale
+    if(_origTimeline.length === 0) return isOrigClubForPlayer(cid);
+    
+    for(const period of _origTimeline){
+      if(period.clubId !== cid) continue;
+      const from = period.from || new Date(0);
+      const to = period.to || new Date(9999, 11, 31);
+      if(d >= from && d <= to) return true;
+    }
+    return false;
+  };
+  
+  // Helper globale: verifica se un club è/era ORIG per il player (attualmente o in passato)
+  const isOrigClubForPlayer = (cid) => {
+    // Prima verifica timeline (include trasferimenti originalità)
+    if(_origTimeline.some(p => p.clubId === cid)) return true;
+    // Poi verifica roster attivo
+    try { 
+      const c = (data.clubs||[]).find(x=> x.id===cid); 
+      if(c && Array.isArray(c.roster) && c.roster.some(r=> r.playerId===targetPid && !!r.original)) return true; 
+    } catch(_){}
+    // Fallback: verifica history (per giocatori che hanno lasciato la Serie A)
+    return _globalHistoryOrigClubs.has(cid);
+  };
+  
+  // Inject white-pencil button in hero header for permanent event log
+  try {
+    const tools = document.getElementById('playerTools');
+    if(tools){
+      const btn = document.createElement('button');
+      btn.className = 'btn-ghost-white btn-sm';
+      btn.title = 'Eventi (ORIG + DUP): modifica data, selezione, elimina';
+      btn.setAttribute('aria-label','Modifica eventi');
+      btn.style.border = '1px solid rgba(255,255,255,0.35)';
+      btn.style.color = '#fff';
+      btn.style.background = 'rgba(255,255,255,0.08)';
+      btn.style.backdropFilter = 'blur(4px)';
+      btn.style.display = 'inline-flex';
+      btn.style.alignItems = 'center';
+      btn.style.gap = '6px';
+      btn.innerHTML = `<span style="display:inline-block;width:16px;height:16px;border:1.5px solid currentColor;border-radius:3px;position:relative;background:#fff"><span style="position:absolute;left:2px;top:6px;width:10px;height:2px;background:currentColor;transform:rotate(-20deg);"></span></span><span style='font-size:12px'>Eventi</span>`;
+      btn.addEventListener('click', ()=> openEventLogModal(targetPid));
+      tools.appendChild(btn);
+    }
+  } catch(_){ }
+  if (targetPid !== pid) {
+    const heroMeta = document.getElementById('playerHeroMeta');
+    if (heroMeta) heroMeta.innerHTML = `<div class='note'>Visualizzata la carriera del giocatore <strong>ORIG.</strong> (richiesto duplicato: ${pid})</div>`;
+  }
+  // show primary role badge in the hero (no duplicate textual role)
+  function roleClass(r){ if(!r) return 'role-mid'; if(r==='POR') return 'role-gk'; if(['B','DC','DD','DS'].includes(r)) return 'role-def'; if(['E','M','C'].includes(r)) return 'role-mid'; if(['W','T'].includes(r)) return 'role-wing'; if(['A','PC'].includes(r)) return 'role-att'; return 'role-mid'; }
+  try{
+  const roleWrap = document.getElementById('playerRoleBadge');
+    const primary = (player.roles||[])[0] || '';
+    if(roleWrap){
+      if(primary){
+        roleWrap.innerHTML = `<span class='role-badge ${roleClass(primary)}' style='width:36px;height:36px;font-size:12px;display:inline-flex;align-items:center;justify-content:center;'>${primary}</span>`;
+      } else { roleWrap.innerHTML = ''; }
+    }
+  }catch(e){ console.warn('role badge render error', e); }
+
+  // Details: quote, realClub, current clubs (only clubs where player is marked ORIGINAL)
+  // Current club visuals: if player is on loan, consider the borrowing club as current for logo/gradient.
+  // Otherwise, fall back to the ORIGINAL holder even if its roster entry is in status 'loaned'.
+  let currentClubs = [];
+  // Detect borrowing club (prestito in entrata) for the ORIGINAL player id group
+  let borrowerClub = null; let lenderClub = null;
+  try {
+    outer: for(const c of (data.clubs||[])){
+      for(const r of (c.roster||[])){
+        if(r && r.playerId===targetPid && r.status==='active' && r.loanFrom){ borrowerClub = c; lenderClub = (data.clubs||[]).find(cc=> cc.id===r.loanFrom) || null; break outer; }
+      }
+    }
+    // Fallback: se non trovato con id originale, cerca entry prestito mappando tramite canonicalMap (in caso l'entry usi id DUP)
+    if(!borrowerClub){
+      outer2: for(const c of (data.clubs||[])){
+        for(const r of (c.roster||[])){
+          const canon = (data.meta && data.meta.canonicalMap && data.meta.canonicalMap[r.playerId]) || r.playerId;
+          if(r && canon===targetPid && r.status==='active' && r.loanFrom){ borrowerClub = c; lenderClub = (data.clubs||[]).find(cc=> cc.id===r.loanFrom) || null; break outer2; }
+        }
+      }
+    }
+  } catch(_){ }
+  if(borrowerClub){
+    // In prestito: per l'header usa SOLO il club attuale (prenditore)
+    currentClubs = [borrowerClub];
+  } else {
+    // No active loan: show ORIGINAL club even if entry is 'loaned'
+    currentClubs = (data.clubs||[]).filter(c=> (c.roster||[]).some(r=> r.playerId===targetPid && !!r.original && (r.status==='active' || r.status==='loaned')));
+  }
+  const currentClubNames = currentClubs.map(c=>c.name);
+  // build Q.A. value and render it as a subtle minibox next to the role badge (if present)
+  const pickContrast = (hex) => {
+    try { const h = (''+hex).trim().replace(/^#/,'').slice(0,6); const r=parseInt(h.slice(0,2),16), g=parseInt(h.slice(2,4),16), b=parseInt(h.slice(4,6),16); const lum=(0.2126*r+0.7152*g+0.0722*b)/255; return lum>0.6? '#000' : '#fff'; } catch(e){ return '#fff'; }
+  };
+  const hexToRgba = (hex, a=0.12) => {
+    try { const h = (''+hex).trim().replace(/^#/,'').slice(0,6); const r=parseInt(h.slice(0,2),16), g=parseInt(h.slice(2,4),16), b=parseInt(h.slice(4,6),16); return `rgba(${r},${g},${b},${a})`; } catch(e){ return `rgba(31,41,55,${a})`; }
+  };
+    
+
+    const primaryClub = (currentClubs && currentClubs.length) ? currentClubs[0] : null;
+    let fg = '#fff';
+    // helpers to pick two colors (primary/secondary) and produce gradient
+    const parseHex = (hex)=>{ try{ const h = (''+hex).trim().replace(/^#/,''); const hh = h.length===3? h.split('').map(c=>c+c).join(''): h; const r = parseInt(hh.slice(0,2),16); const g = parseInt(hh.slice(2,4),16); const b = parseInt(hh.slice(4,6),16); return [r,g,b]; } catch(e){ return null; } };
+    const rgbToHex = (r,g,b)=> ('#'+[r,g,b].map(v=> Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join(''));
+    const darkenHex = (hex, factor=0.82)=>{ const p = parseHex(hex); if(!p) return hex; return rgbToHex(p[0]*factor,p[1]*factor,p[2]*factor); };
+    const mixHex = (h1,h2, t=0.5)=>{ const p1 = parseHex(h1); const p2 = parseHex(h2); if(!p1||!p2) return h1||h2||'#1f2937'; return rgbToHex(p1[0]*(1-t)+p2[0]*t, p1[1]*(1-t)+p2[1]*t, p1[2]*(1-t)+p2[2]*t); };
+    const avgContrast = (a,b)=>{ try{ const m = mixHex(a,b,0.5); return pickContrast(m); }catch(e){ return '#fff'; } };
+
+    let col1 = null, col2 = null;
+    try{
+      if(primaryClub){
+        if(Array.isArray(primaryClub.colors) && primaryClub.colors.length){ col1 = primaryClub.colors[0]; col2 = primaryClub.colors[1] || null; }
+        if(!col1 && primaryClub.colors && primaryClub.colors.primary) col1 = primaryClub.colors.primary, col2 = primaryClub.colors.secondary || null;
+        if(!col1 && primaryClub.primaryColor) col1 = primaryClub.primaryColor;
+        if(!col2 && primaryClub.secondaryColor) col2 = primaryClub.secondaryColor;
+        if(!col2 && primaryClub.colors && primaryClub.colors[1]) col2 = primaryClub.colors[1];
+        if(!col1 && window && window.data && window.data.meta && window.data.meta.clubColors && window.data.meta.clubColors[primaryClub.id]){
+          const c = window.data.meta.clubColors[primaryClub.id]; if(typeof c==='string'){ col1 = c; } else if(c && c.primary){ col1 = c.primary; col2 = c.secondary || null; }
+        }
+      }
+    }catch(e){}
+    if(!col1) col1 = '#1f2937';
+    if(!col2) col2 = darkenHex(col1, 0.78);
+
+    const gradient = `linear-gradient(115deg, ${col1} 0%, ${col2} 70%)`;
+    fg = avgContrast(col1, col2);
+    const border = hexToRgba(mixHex(col1,col2,0.4), 0.18);
+    // Apply gradient to the main player hero header and expose CSS variables for page table headers
+    try{
+      const heroEl = document.getElementById('playerHero');
+      if(heroEl){
+        heroEl.style.background = gradient;
+        heroEl.style.color = fg;
+        heroEl.style.border = '1px solid rgba(255,255,255,0.06)';
+        heroEl.style.boxShadow = '0 6px 18px -4px rgba(0,0,0,0.45)';
+        heroEl.style.overflow = 'hidden';
+      }
+      // expose CSS variables so table headers on the page can inherit club gradient and foreground
+      document.documentElement.style.setProperty('--club-grad', gradient);
+      document.documentElement.style.setProperty('--club-head-fg', fg);
+    } catch(e){}
+    // QA minibox + header logos: render next to the role badge and inject club logos
+    try{
+      // Resolve current QA (quotazione attuale) value from player object
+      const quoteVal = (typeof player?.quote === 'number') ? player.quote : (player?.quote != null ? player.quote : '-');
+      const qaBg = hexToRgba(mixHex(col1,col2,0.35), 0.18); // lighter overlay than hero
+      const qaBorder = hexToRgba(mixHex(col1,col2,0.6), 0.28); // slightly stronger border
+      const qaText = pickContrast(mixHex(col1,col2,0.5));
+      const qaHtml = `<div class="qa-minibox" style="margin-left:8px;background:${qaBg};color:${qaText};border:1px solid ${qaBorder};">` +
+        `<strong style='margin-right:6px;font-weight:600'>Q.A.</strong><span style='font-weight:700'>${quoteVal}</span></div>`;
+
+      const roleWrap = document.getElementById('playerRoleBadge');
+      const leftLogo = document.getElementById('playerLeftLogo');
+      const clubsWrap = document.getElementById('playerClubs');
+      if(roleWrap && roleWrap.parentNode){
+        // Insert the QA mini box right after the role badge
+        roleWrap.insertAdjacentHTML('afterend', qaHtml);
+      }
+      // Render club logos for current ORIG clubs (first on the left, the rest on the right area)
+      const [first, ...rest] = currentClubs;
+      if(first && leftLogo){
+        if(first.logo){
+          leftLogo.innerHTML = `<a href='club.html?id=${first.id}' style='display:block;width:100%;height:100%'><img src='${first.logo}' alt='${first.name}' style='width:100%;height:100%;object-fit:contain;display:block;'/></a>`;
+        } else {
+          leftLogo.innerHTML = `<a href='club.html?id=${first.id}' style='display:block;width:100%;height:100%;text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:center;font-weight:700;'>${(first.name||'').split(' ').map(w=>w[0]).slice(0,2).join('')}</a>`;
+        }
+      }
+      if(clubsWrap){
+        clubsWrap.innerHTML = rest.map(c=>{
+          const logoHtml = c.logo ? (`<img src="${c.logo}" alt="${c.name}" style="width:100%;height:100%;object-fit:contain;display:block;"/>`) : (`<span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-weight:700;">${(c.name||'').split(' ').map(w=>w[0]).slice(0,2).join('')}</span>`);
+          return `<a href="club.html?id=${c.id}" title="${c.name}" style="display:inline-block;width:64px;height:64px;overflow:hidden;border:none;background:transparent;">${logoHtml}</a>`;
+        }).join('');
+      }
+    }catch(e){ console.warn('Impossibile renderizzare loghi club giocatore', e); }
+
+  // Stato prestito: se esiste una entry ACTIVE con loanFrom => giocatore attualmente in prestito presso quel club
+  let loanInfo = null;
+  try {
+    const borrowingEntry = (data.clubs||[]).flatMap(c=> (c.roster||[]).map(r=> ({ club:c, entry:r })))
+      .find(o=> o.entry.playerId===targetPid && o.entry.status==='active' && o.entry.loanFrom);
+    if(borrowingEntry){
+      const lender = data.clubs.find(c=> c.id === borrowingEntry.entry.loanFrom);
+      if(lender){
+        loanInfo = { lender, until: borrowingEntry.entry.loanEndSeason || null, start: (borrowingEntry.entry.loanStartSeason || borrowingEntry.entry.startSeason || null), borrower: borrowingEntry.club };
+        // Forza logo e gradient al club attuale (prenditore)
+        try {
+          const leftLogo = document.getElementById('playerLeftLogo');
+          if(leftLogo){
+            const c = borrowingEntry.club;
+            if(c.logo){ leftLogo.innerHTML = `<a href='club.html?id=${c.id}' style='display:block;width:100%;height:100%'><img src='${c.logo}' alt='${c.name}' style='width:100%;height:100%;object-fit:contain;display:block;'/></a>`; }
+          }
+        } catch(_){ }
+      }
+    }
+    if(loanInfo){
+      const heroMeta = document.getElementById('playerHeroMeta');
+      if(heroMeta){
+        const lenderSmall = loanInfo.lender.logo ? `<img src='${loanInfo.lender.logo}' alt='${loanInfo.lender.name}'/>` : `<span style='font-size:11px;font-weight:700;'>${(loanInfo.lender.name||'').split(' ').map(w=>w[0]).slice(0,2).join('')}</span>`;
+        // Helper: format season as YYYY/YYYY+1. If start available and end looks like start+1, use start/end
+        const formatSeason = (start,end)=>{
+          const normY = (y)=>{ if(y==null) return null; const s=String(y).trim(); const m=s.match(/^(\d{4})(?:[\/-]?(\d{2}|\d{4}))?$/); if(m){ const y1=parseInt(m[1],10); if(m[2]){ const y2 = m[2].length===2 ? (Math.floor(y1/100)*100 + parseInt(m[2],10)) : parseInt(m[2],10); return `${y1}/${y2}`; } return `${y1}/${y1+1}`; } return s.replace('-', '/'); };
+          if(start!=null && end!=null){
+            const s1 = normY(start); const s2 = normY(end);
+            // if both normalize to same pattern YYYY/YYYY+1 and contiguous, prefer start/end
+            if(/^\d{4}\/\d{4}$/.test(s1) && /^\d{4}\/\d{4}$/.test(s2)){
+              const y1=parseInt(s1.slice(0,4),10); const y2=parseInt(s2.slice(5,9),10);
+              if(y2===y1+1) return `${y1}/${y2}`;
+            }
+            // fallback to end
+            return s2;
+          }
+          return normY(start!=null? start : end);
+        };
+        const season = formatSeason(loanInfo.start, loanInfo.until);
+        const untilHtml = season ? `<span style='opacity:.75'> · fino al ${season}</span>` : '';
+        heroMeta.insertAdjacentHTML('beforeend', `<div class='loan-banner' title='Giocatore in prestito'><span>In prestito da:</span> ${lenderSmall} <span>(<a href=\"club.html?id=${loanInfo.lender.id}\" style=\"color:inherit;text-decoration:underline\">${loanInfo.lender.name}</a>)</span>${untilHtml}</div>`);
+      }
+      // Nascondi loghi club a destra: evitiamo ridondanza dell'attuale/lender
+      try { const wrap = document.getElementById('playerClubs'); if(wrap){ wrap.innerHTML=''; wrap.style.display='none'; } } catch(_){}
+    }
+  } catch(e){ console.warn('Errore loan banner', e); }
+
+  // Build events strictly from transactions + auctionsConfirmed + roster info for the canonical player
+  let events = [];
+  // from club transactions
+   (data.clubs||[]).forEach(club => {
+    (club.transactions||[]).forEach(tx=>{
+      if(!tx || !tx.meta) return;
+      if(tx.meta.playerId!==targetPid) return;
+      // If this transaction is an auction purchase, only include it if the corresponding auction was confirmed
+      if (tx.meta.auction) {
+        const phase = tx.meta.auction.phase;
+        const year = tx.meta.auction.year;
+        const key = `${club.divisionId}::${phase}::${year}`;
+        if (!data.meta || !data.meta.auctionsConfirmed || !data.meta.auctionsConfirmed[key]) return;
+        // ensure the club roster marks this player as ORIGINAL
+        const clubObj = data.clubs.find(c=> c.id === club.id);
+        const rosterHasOrig = clubObj && Array.isArray(clubObj.roster) && clubObj.roster.some(r=> r.playerId === tx.meta.playerId && !!r.original);
+        if (!rosterHasOrig) return;
+        // Skip auction rows with undefined/"-"/zero price: handled by market operation rows
+        const txAmount = (tx.amount!=null? tx.amount : (tx.meta && tx.meta.purchasePrice!=null? tx.meta.purchasePrice : null));
+        const txAmountNum = (typeof txAmount === 'string' && txAmount.trim() === '-') ? null : Number(txAmount);
+        if (txAmount==null || (typeof txAmount === 'string' && txAmount.trim() === '-') || (!isNaN(txAmountNum) && txAmountNum === 0)) {
+          return;
+        }
+  // If the confirmed snapshot for this auction already contains this player for this club,
+  // skip the transaction because the snapshot (with confirmedAt) will represent the acquisition.
+  const confirmedSnap = data.meta && data.meta.auctionsConfirmed && data.meta.auctionsConfirmed[key];
+  if (confirmedSnap && confirmedSnap.clubs && Array.isArray(confirmedSnap.clubs[club.id]) && confirmedSnap.clubs[club.id].some(it=> it.playerId === tx.meta.playerId)) return;
+      } else {
+        // skip non-auction transactions for career history
+        return;
+      }
+      events.push({ id: tx.id || (`tx_${Math.random().toString(36).slice(2,9)}`), type: tx.meta.type || 'acquisto', date: tx.date || tx.ts || null, meta: Object.assign({}, tx.meta, { clubId: club.id }), amount: tx.amount });
+    });
+  });
+  // from confirmed auction snapshots
+  const confirmed = data.meta.auctionsConfirmed || {};
+  Object.keys(confirmed).forEach(key=>{
+    const snap = confirmed[key];
+    // Usa confirmedAt, se mancante prova data manuale salvata in data.meta.auctionDates
+    let when = snap && snap.confirmedAt ? snap.confirmedAt : null;
+    if(!when && data.meta && data.meta.auctionDates && data.meta.auctionDates[key]) when = data.meta.auctionDates[key];
+    if(snap && snap.clubs){
+      Object.entries(snap.clubs).forEach(([clubId, arr])=>{
+        if(Array.isArray(arr)) arr.forEach(it=>{ if(it.playerId===targetPid){
+            // Skip auction session entries with missing/'-' or zero price
+            const pp = it.purchasePrice;
+            const isDash = (typeof pp === 'string' && pp.trim() === '-');
+            if (pp==null || isDash) return;
+            const clubObj = data.clubs.find(c=> c.id === clubId);
+            const rosterHasOrig = clubObj && Array.isArray(clubObj.roster) && clubObj.roster.some(r=> r.playerId === it.playerId && !!r.original);
+            // Aggiungi snapshot SOLO se il giocatore è (o è diventato) ORIG in quel club; altrimenti è un DUP e lo escludiamo.
+            if (rosterHasOrig) {
+              events.push({ id: `snap_${key}_${clubId}_${it.playerId}`, type:'snapshot', date: when, meta:{ clubId, purchasePrice: it.purchasePrice, wage: it.wage } });
+            }
+          } });
+      });
+    }
+  });
+  // Note: intentionally ignore precomputed data.meta.playerEvents and raw roster entries to avoid merged/contaminated or unconfirmed histories.
+
+  // Normalize date for sorting (nulls at end)
+  events.forEach(e=>{ e._ts = e.date ? (new Date(e.date)).getTime() : 0; });
+  events.sort((a,b)=> (b._ts||0) - (a._ts||0));
+
+  // Split into two tables: Transfers (acquisitions) and Wages (stipendi)
+  const transfers = [];
+  const wages = [];
+
+  // collect transfers from events: snapshots and auction transactions
+  events.forEach(ev => {
+    const type = ev.type || '';
+    const meta = ev.meta || {};
+    const clubId = meta.clubId || null;
+    if (!clubId) return;
+    if (type === 'snapshot' || (meta && meta.type === 'acquisto') || (type === 'acquisto')) {
+      const price = typeof meta.purchasePrice !== 'undefined' ? meta.purchasePrice : (ev.amount || null);
+      transfers.push({ date: ev.date || null, clubId, price, source: type, raw: ev });
+    }
+    // wage info may be present on snapshots
+    if (typeof meta.wage !== 'undefined' && meta.wage !== null) {
+      wages.push({ date: ev.date || null, clubId, wage: meta.wage, source: type, raw: ev });
+    }
+  });
+
+  // Rimozione integrazione history: mantenere SOLO acquisizioni asta confermata / transazioni acquisto dove il giocatore è ORIG nel club
+  try {
+    const filteredT = [];
+    transfers.forEach(tr=>{ if(!tr||!tr.clubId) return; const clubObj = data.clubs.find(c=> c.id===tr.clubId); const rosterOrig = clubObj && (clubObj.roster||[]).some(r=> r.playerId===targetPid && r.original); if(rosterOrig) filteredT.push(tr); });
+    transfers.length = 0; filteredT.forEach(t=> transfers.push(t));
+    const filteredW = [];
+    wages.forEach(w=>{ if(!w||!w.clubId) return; const clubObj = data.clubs.find(c=> c.id===w.clubId); const rosterOrig = clubObj && (clubObj.roster||[]).some(r=> r.playerId===targetPid && r.original); if(rosterOrig) filteredW.push(w); });
+    wages.length = 0; filteredW.forEach(w=> wages.push(w));
+  } catch(e){ console.warn('Filtro original-only senza history fallito', e); }
+
+  // also collect wages from club roster entries (only ORIGINAL entries)
+  (data.clubs||[]).forEach(club=>{
+    (club.roster||[]).forEach(r=>{
+      if(!r || r.playerId!==targetPid) return;
+      if(!r.original) return; // only original
+      const confirmed = data.meta && data.meta.auctionsConfirmed;
+      let presentInSnapshot = false;
+      if (confirmed) {
+        Object.keys(confirmed).forEach(k=>{
+          const s = confirmed[k];
+          if (s && s.clubs && Array.isArray(s.clubs[club.id]) && s.clubs[club.id].some(it=> it.playerId === r.playerId)) presentInSnapshot = true;
+        });
+      }
+      if (presentInSnapshot) return;
+      const date = r.addedAt || r.signedAt || r.ts || null;
+      if(typeof r.wage !== 'undefined' && r.wage !== null){
+        // Se esiste già una riga contratto più recente per questo club dalla history (join o renew) con stessa data, aggiorna l'ultima invece di creare nuova.
+        // Strategia: non pushiamo qui; salviamo sempre in mappa ma se esiste un record stesso club+date scegliamo quello con source != roster come preferito.
+        wages.push({ date, clubId: club.id, wage: r.wage, source: 'roster', raw: r });
+      }
+    });
+  });
+
+  // --- Sintesi riga iniziale DISABILITATA se esistono già eventi join_club in history (preferiamo dati storici); fallback solo in totale assenza ---
+  try {
+    let hasAnyJoinHistory = false;
+    try { const pl = data.players.find(p=> p.id===targetPid); if(pl && Array.isArray(pl.history)) hasAnyJoinHistory = pl.history.some(h=> h && h.type==='join_club'); } catch(_){ }
+    if(!hasAnyJoinHistory){
+      const rosterEntries = [];
+      (data.clubs||[]).forEach(club=> (club.roster||[]).forEach(r=>{ if(r && r.original && r.playerId===targetPid){ rosterEntries.push({ clubId: club.id, entry: r }); } }));
+      if(rosterEntries.length){
+        rosterEntries.sort((a,b)=>{
+          const as = (a.entry.startSeason!=null)? Number(a.entry.startSeason): Infinity;
+          const bs = (b.entry.startSeason!=null)? Number(b.entry.startSeason): Infinity;
+          if(as!==bs) return as-bs;
+          const at = Date.parse(a.entry.addedAt||a.entry.signedAt||a.entry.ts||'9999-12-31');
+          const bt = Date.parse(b.entry.addedAt||b.entry.signedAt||b.entry.ts||'9999-12-31');
+          return at-bt;
+        });
+        const first = rosterEntries[0];
+        const firstClubId = first.clubId;
+        const alreadyHasJoin = transfers.some(t=> t.clubId===firstClubId && (t.source==='transfer_join' || t.source==='snapshot' || t.source==='synthetic_initial'));
+        if(!alreadyHasJoin){
+          let joinDate = null;
+          if(first.entry.startSeason!=null){ joinDate = `${first.entry.startSeason}-08-30`; }
+          else joinDate = first.entry.addedAt || first.entry.signedAt || first.entry.ts || null;
+          transfers.push({ date: joinDate, clubId: firstClubId, price: null, source: 'synthetic_initial', raw: { synthetic:true, kind:'initial_join', startSeason:first.entry.startSeason } });
+          const hasWageRow = wages.some(w=> w.clubId===firstClubId && (w.source==='history_join' || w.source==='roster' || w.source==='synthetic_initial'));
+          if(!hasWageRow && first.entry.wage!=null){
+            wages.push({ date: joinDate, clubId: firstClubId, wage: first.entry.wage, source: 'synthetic_initial', raw: { synthetic:true, startSeason:first.entry.startSeason, endSeason:first.entry.endSeason, contractYears:first.entry.contractYears, wage:first.entry.wage } });
+          }
+        }
+      }
+    }
+  } catch(e){ console.warn('Sintesi evento iniziale fallback fallita', e); }
+
+  // >>> PATCH: integra eventi di rinnovo contratto dalla history (nuove righe stipendio) <<<
+  try {
+    const histRenew = (data.players.find(p=> p.id===targetPid)||{}).history || [];
+    histRenew.filter(ev=> ev && ev.type==='renew_contract' && ev.clubId).forEach(ev=>{
+      const newPkg = ev.new || {};
+      const wage = (newPkg.wage!=null ? newPkg.wage : ev.wage!=null ? ev.wage : null);
+      const row = { date: ev.date || null, clubId: ev.clubId, wage, source: 'history_renew', raw: { id:'histrenew_'+targetPid+'_'+ev.clubId+'_'+(ev.date||'x'), startSeason:newPkg.startSeason, endSeason:newPkg.endSeason, contractYears:newPkg.contractYears, wage, previous: ev.previous || null, new: newPkg } };
+      // Evita duplicato se già presente identica data+club+source
+      const dup = wages.some(w=> w.source==='history_renew' && w.clubId===row.clubId && w.date===row.date);
+      if(!dup) wages.push(row);
+    });
+  } catch(e){ console.warn('Patch integrazione renew_contract fallita', e); }
+
+  // >>> PATCH: integra TUTTI i join_club dalla history come righe contratto (inclusi quelli con contractMode==='keep') <<<
+  // Quando un trasferimento eredita il contratto, si tratta comunque di un NUOVO contratto per il nuovo club
+  // (con stesso stipendio e scadenza), quindi deve apparire nella tabella Contratti.
+  try {
+    const plObjJoin = data.players.find(p=> p.id===targetPid);
+    const histJoins = (plObjJoin && Array.isArray(plObjJoin.history)) ? plObjJoin.history.filter(ev=> ev && ev.type==='join_club' && ev.clubId) : [];
+    histJoins.forEach(ev => {
+      const date = ev.date || (ev.startSeason!=null ? `${ev.startSeason}-08-30` : null);
+      const wage = (ev.wage!=null ? ev.wage : null);
+      if(wage == null) return; // Skip if no wage info
+      // Verifica se esiste già una riga wage per questo club+data
+      const hasDup = wages.some(w=> w.clubId===ev.clubId && (w.date||'').slice(0,10)===(date||'').slice(0,10) && (w.source==='history_join' || w.source==='snapshot'));
+      if(hasDup) return;
+      const row = {
+        date,
+        clubId: ev.clubId,
+        wage,
+        source: 'history_join',
+        raw: {
+          id: 'histjoin_'+targetPid+'_'+ev.clubId+'_'+(date||'x'),
+          startSeason: ev.startSeason,
+          endSeason: ev.endSeason,
+          contractYears: ev.contractYears,
+          wage,
+          originalQuote: ev.originalQuote,
+          contractMode: ev.contractMode // Preserva l'info se è keep o new
+        }
+      };
+      wages.push(row);
+      // Aggiungi anche un trasferimento se non presente
+      const hasTransfer = transfers.some(t=> t.clubId===ev.clubId && (t.date||'').slice(0,10)===(date||'').slice(0,10));
+      if(!hasTransfer){
+        transfers.push({ date, clubId: ev.clubId, price: ev.price||null, source: 'transfer_join', raw: ev });
+      }
+    });
+  } catch(e){ console.warn('Patch integrazione join_club dalla history fallita', e); }
+
+  // --- FIX: giocatori acquistati all'asta post-avvio (solo snapshot/acquisto) poi usciti senza join_club storico ---
+  try {
+    const plObj = data.players.find(p=> p.id===targetPid);
+    if(plObj){
+      plObj.history = Array.isArray(plObj.history) ? plObj.history : [];
+      const auctionLike = transfers.filter(t=> t && (
+        t.source==='snapshot' || t.source==='acquisto' || (t.raw && t.raw.meta && t.raw.meta.type==='acquisto')
+      ));
+      const clubsWithSnapshot = new Set(auctionLike.map(t=> t.clubId));
+      clubsWithSnapshot.forEach(cid => {
+        if(!cid) return;
+        const hasJoin = plObj.history.some(h=> h && h.type==='join_club' && h.clubId===cid);
+        if(hasJoin) return;
+        const ref = auctionLike.find(t=> t && t.clubId===cid);
+        if(!ref) return;
+        const date = ref.date || new Date().toISOString();
+        let wage = null, originalQuote = null, startSeason = null, contractYears=null, endSeason=null;
+        if(ref.raw){
+          const meta = ref.raw.meta || ref.raw;
+          if(meta){
+            if(meta.wage!=null) wage = meta.wage; else if(ref.wage!=null) wage = ref.wage;
+            if(meta.originalQuote!=null) originalQuote = meta.originalQuote;
+            else if(meta.purchasePrice!=null) originalQuote = meta.purchasePrice;
+            if(meta.startSeason!=null) startSeason = Number(meta.startSeason);
+            if(meta.contractYears!=null) contractYears = meta.contractYears;
+            if(meta.endSeason!=null) endSeason = meta.endSeason;
+          }
+        }        if(startSeason==null && date){ try { startSeason = getSeasonStartYear(date); } catch(_){ } }
+        const joinEv = { type:'join_club', synthetic:true, original:true, date, clubId: cid, wage, originalQuote, startSeason, contractYears, endSeason };
+        plObj.history.push(joinEv);
+        if(wage!=null){ wages.push({ date, clubId: cid, wage, source:'history_join', raw: joinEv }); }
+      });
+    }
+  } catch(e){ console.warn('Synthetic join for auction acquisition missing failed', e); }
+
+  // --- Adeguamento data legacy per contratti iniziati prima dell'avvio app (pre 28/08/2025) ---
+  try {
+    const APP_START_TS = Date.parse('2025-08-28T00:00:00Z');
+    let legacyStartYear = null; let legacyClubId = null;
+    const plHist = (data.players.find(p=> p.id===targetPid)||{}).history||[];
+    // Priorità: eventi history (join + previous dei rinnovi) per preservare dati pre-app anche dopo rinnovi
+    plHist.forEach(ev=>{
+      if(!ev) return;
+      if(ev.type==='join_club'){
+  if(ev.contractMode==='keep') return; // non usare il join del nuovo club (mantieni contratto) per determinare il club legacy
+        const y = Number(ev.startSeason);
+        if(!isFinite(y)) return;
+        // Considera solo il PRIMO club (storico più antico) per backdating generale
+        if(legacyStartYear==null || y < legacyStartYear){ legacyStartYear = y; legacyClubId = ev.clubId; }
+      } else if(ev.type==='renew_contract' && ev.previous && ev.previous.startSeason!=null){
+        const y = Number(ev.previous.startSeason);
+        if(isFinite(y) && (legacyStartYear==null || y<legacyStartYear)){ legacyStartYear=y; legacyClubId=ev.clubId; }
+      }
+    });
+    // Solo se nessun dato history ha individuato start pre-app, usa roster (fallback)
+    if(legacyStartYear==null){
+      (data.clubs||[]).forEach(club=> (club.roster||[]).forEach(r=>{ if(r.playerId===targetPid && r.original && r.startSeason!=null){ const y=Number(r.startSeason); if(isFinite(y) && (legacyStartYear==null || y<legacyStartYear)){ legacyStartYear=y; legacyClubId=club.id; } } }));
+    }
+    if(legacyStartYear!=null && legacyStartYear <= 2024 && legacyClubId){
+      const conventionalISO = `${legacyStartYear}-08-30`; // 30/08/startSeason
+      const convTs = Date.parse(conventionalISO + 'T12:00:00Z');
+      // Aggiorna prima riga trasferimenti di quel club se la sua data è >= APP_START_TS o mancante
+      transfers.forEach(t=>{
+        // Non retrodatare i join con contratto keep
+        const raw = t.raw || {};
+        if(raw.contractMode==='keep') return; // lascia la data reale del trasferimento per il nuovo club
+        if(t.clubId===legacyClubId && (t.source==='snapshot' || t.source==='transfer_join' || t.source==='synthetic_initial')){
+          // Non retrodatare il join nel nuovo club in modalità keep
+          if(t.raw && t.raw.contractMode==='keep') return;
+          const curTs = t.date? Date.parse(t.date): null; if(!curTs || curTs >= APP_START_TS){ t.date = conventionalISO; }
+        }
+      });
+      // Aggiorna prima riga wage corrispondente (history_join o roster)
+      wages.forEach(w=>{
+        if(w.clubId===legacyClubId && (w.source==='history_join' || w.source==='roster' || w.source==='snapshot' || w.source==='synthetic_initial')){
+          const raww = w.raw || {};
+            if(raww && raww.contractMode==='keep') return; // non retrodatare la riga del nuovo club mantenendo il contratto
+          const curTs = w.date? Date.parse(w.date): null; if(!curTs || curTs >= APP_START_TS){ w.date = conventionalISO; }
+        }
+      });
+    }
+  } catch(e){ console.warn('Adeguamento data legacy fallito', e); }
+
+  // --- Armonizzazione wage post-modifica contratto (versione 2) ---
+  // Obiettivo: se l'utente modifica il contratto dalla pagina club, il wage aggiornato deve riflettersi
+  // nella riga "history_join" già esistente (stessa origine del contratto) così la tabella Contratti lo mostra.
+  // Strategia:
+  //  1. Costruisci indice delle righe history_join per (clubId + playerId + stagione iniziale dedotta).
+  //  2. Per ogni riga roster (original) confronta wage: se diverso aggiorna la history_join.
+  //  3. Se la history_join non ha startSeason ma la roster sì, copia (serve a successive armonizzazioni)
+  try {
+    const playerObjForHarm = data.players.find(p=> p.id===targetPid) || {};
+    const rosterByClub = new Map();
+    (data.clubs||[]).forEach(cl => {
+      const entry = (cl.roster||[]).find(r=> r.playerId===targetPid && r.original);
+      if(entry) rosterByClub.set(cl.id, entry);
+    });
+    const historyJoinRows = wages.filter(w=> w && w.source==='history_join');
+    // PATCH: non aggiornare la riga history_join se esiste un rinnovo successivo per lo stesso club
+    const hasLaterRenew = (clubId, dateIso)=>{
+      if(!clubId) return false; const baseTs = dateIso? Date.parse(dateIso):NaN;
+      return wages.some(w=> w && w.source==='history_renew' && w.clubId===clubId && w.date && (!isNaN(baseTs) && Date.parse(w.date) > baseTs));
+    };
+    historyJoinRows.forEach(hRow => {
+      const clubEntry = rosterByClub.get(hRow.clubId);
+      if(!clubEntry) return;
+      if(hasLaterRenew(hRow.clubId, hRow.date)) return; // lascia wage originale per coerenza storica
+      const raw = hRow.raw || (hRow.raw={});
+      const histStart = raw.startSeason!=null ? Number(raw.startSeason) : null;
+      const rosterStart = clubEntry.startSeason!=null ? Number(clubEntry.startSeason) : null;
+      if(histStart==null && rosterStart!=null){ raw.startSeason = rosterStart; }
+      if(clubEntry.wage!=null && clubEntry.wage !== hRow.wage){
+        hRow.wage = clubEntry.wage; raw.wage = clubEntry.wage;
+        if(clubEntry.contractYears!=null) raw.contractYears = clubEntry.contractYears;
+        if(clubEntry.endSeason!=null) raw.endSeason = clubEntry.endSeason;
+        hRow._harmonized = true;
+      }
+    });
+  } catch(e){ console.warn('Armonizzazione wage v2 fallita', e); }
+
+  // --- Forzatura finale: assicurare che la riga contratto più recente per ogni club rifletta SEMPRE lo stipendio del roster ---
+  try {
+    const nowRosterContracts = [];
+    (data.clubs||[]).forEach(cl => {
+      const entry = (cl.roster||[]).find(r=> r.playerId===targetPid && r.original);
+      if(entry) nowRosterContracts.push({ clubId: cl.id, entry });
+    });
+    nowRosterContracts.forEach(rc => {
+      const { clubId, entry } = rc;
+      // Includi anche snapshot: è spesso l'unica riga per le acquisizioni asta confermate
+  const clubRows = wages.filter(w=> w.clubId===clubId && (w.source==='history_renew' || w.source==='history_join' || w.source==='roster' || w.source==='snapshot'));
+      if(!clubRows.length) return;
+      clubRows.sort((a,b)=>{
+        const ta = a.date? Date.parse(a.date):0; const tb = b.date? Date.parse(b.date):0;
+        if(tb!==ta) return tb-ta;
+        const prio = s=> s==='history_renew'?4 : s==='history_join'?3 : s==='roster'?2 : s==='snapshot'?1:0;
+        return prio(b.source) - prio(a.source);
+      });
+  const latest = clubRows[0];
+      if(latest && latest.wage !== entry.wage){
+        latest.wage = entry.wage;
+        if(latest.raw){ latest.raw.wage = entry.wage; } else { latest.raw = { wage: entry.wage }; }
+      }
+      if(latest){
+        const raw = latest.raw || (latest.raw={});
+        if(entry.contractYears!=null) raw.contractYears = entry.contractYears;
+        if(entry.endSeason!=null) raw.endSeason = entry.endSeason;
+        if(entry.startSeason!=null && (raw.startSeason==null || raw.startSeason===entry.startSeason)) raw.startSeason = entry.startSeason;
+      }
+    });
+  } catch(e){ console.warn('Forzatura wage finale fallita', e); }
+
+  // Prima di dedupe: filtra fuori righe wage di club dove il giocatore non è ORIG (solo duplicato)
+  // USA IL HELPER GLOBALE per rispettare la logica "primo club" per chi ha lasciato la Serie A
+  try {
+    const origClubIds = new Set();
+    // Club attuali
+    (data.clubs||[]).forEach(cl => { if((cl.roster||[]).some(r=> r.playerId===targetPid && r.original)) origClubIds.add(cl.id); });
+    
+    // Per i giocatori che hanno lasciato la Serie A, usa solo il primo club (già calcolato in _globalHistoryOrigClubs)
+    if(!_isPlayerStillInRoster && _firstOrigClubId){
+      // Il player ha lasciato: usa solo il primo club
+      origClubIds.add(_firstOrigClubId);
+    } else {
+      // Player ancora in roster: includi tutti i club storici dalla history
+      try {
+        const plHist = (data.players.find(p=> p.id===targetPid)||{}).history||[];
+        plHist.forEach(ev => {
+          if(!ev || !ev.clubId) return;
+          if(ev.type==='join_club' || ev.type==='renew_contract' || ev.type==='original_promotion'){
+            if(ev.original===true || ev.originalQuote!=null || (ev.previous && ev.previous.originalQuote!=null)) origClubIds.add(ev.clubId);
+          }
+          // Se evento di uscita ma abbiamo visto prima un join per quel club, includilo comunque
+          if(ev.type==='leave_league' || ev.type==='release'){
+            const hadJoin = plHist.some(e2=> e2 && e2.clubId===ev.clubId && e2.type==='join_club');
+            if(hadJoin) origClubIds.add(ev.clubId);
+          }
+        });
+      } catch(_){ }
+    }
+    // Infer: se esiste una riga wage join/promotion/snapshot per un club, consideralo originale storico
+    wages.forEach(w=>{ if(!w) return; if(['history_join','history_promotion','snapshot','synthetic_initial'].includes(w.source)) origClubIds.add(w.clubId); });
+    for(let i=wages.length-1;i>=0;i--){ const w = wages[i]; if(!w) { wages.splice(i,1); continue; } if(!origClubIds.has(w.clubId)) wages.splice(i,1); }
+  } catch(e){ console.warn('Filtro wage solo ORIG fallito', e); }
+  // dedupe wages by club+date+wage (simple key)
+  const wageMap = new Map();
+  wages.forEach(w => {
+    // key base: club + data; per eventi di svincolo (history_release) e rinnovo manteniamo SEMPRE riga separata aggiungendo un suffisso unico
+    let key = `${w.clubId}::${w.date||''}`;
+  if(w.source==='history_release' || w.source==='history_promotion') key += `::uniq::${Math.random().toString(36).slice(2,7)}`;
+    if(!wageMap.has(key)) wageMap.set(key, w);
+    else {
+      const existing = wageMap.get(key);
+      const existingPriority = existing ? (existing.source==='snapshot'?0: existing.source==='roster'?1:2) : 0; // snapshot < roster < history
+      const newPriority = w.source==='snapshot'?0 : w.source==='roster'?1:2;
+      if(newPriority > existingPriority){
+        // Sostituisci completamente con versione più autorevole (history > roster > snapshot)
+        wageMap.set(key, w);
+      } else if(newPriority === existingPriority){
+        if(newPriority===1){ // roster updates
+          existing.wage = w.wage;
+        } else if(newPriority===2){ // history vs history: mantieni prima
+          // niente
+        } else { // snapshot vs snapshot: mantieni prima
+        }
+      } else {
+        // existing migliore: se existing è history e nuovo roster con diverso wage => aggiorna solo wage (correzione manuale)
+        if(existingPriority===2 && newPriority===1){ existing.wage = w.wage; }
+      }
+    }
+  });
+  let wagesArr = Array.from(wageMap.values()).sort((a,b)=> (b.date?new Date(b.date).getTime():0) - (a.date?new Date(a.date).getTime():0));
+  // Reordering preferenziale (UI): mostra riga di svincolo prima della nuova riga contratto del club successivo
+  try {
+    const MAX_WINDOW_MS = 14*24*60*60*1000; // finestra massima 14 giorni
+    const isNewContract = (w)=> ['history_join','snapshot','history_promotion'].includes(w.source);
+    const releasesW = wagesArr.filter(w=> w && w.source==='history_release');
+    releasesW.forEach(rel => {
+      if(!rel || !rel.date) return; const relTs = Date.parse(rel.date); if(isNaN(relTs)) return;
+      const cands = wagesArr.filter(w=> w && w!==rel && w.clubId!==rel.clubId && w.date && isNewContract(w));
+      const best = cands.map(c=> ({ c, d: relTs - Date.parse(c.date) }))
+        .filter(o=> o.d>0 && o.d <= MAX_WINDOW_MS)
+        .sort((a,b)=> a.d - b.d)[0];
+      if(best){
+        const idxRel = wagesArr.indexOf(rel); const idxNew = wagesArr.indexOf(best.c);
+        // Ora imponiamo: nuova squadra PRIMA dello svincolo (anche se data precedente)
+        if(idxRel < idxNew){ const tmp = wagesArr[idxRel]; wagesArr[idxRel] = wagesArr[idxNew]; wagesArr[idxNew] = tmp; }
+      }
+    });
+  } catch(e){ console.warn('Reordering release/new contract failed', e); }
+  // Applicazione finale legacy: trova la riga di ingresso pre-app (history_join con startSeason <=2024) e forza la data convenzionale
+  try {
+    const APP_START_TS = Date.parse('2025-08-28T00:00:00Z');
+    wagesArr.forEach(r => {
+      if(!r || r.source!=='history_join') return;
+      const raw = r.raw || {};
+  // Se è un join con contratto mantenuto (nuovo club) non retrodatare mai la data
+  if(raw.contractMode === 'keep') return;
+      let y = null;
+      if(raw.startSeason!=null) y = Number(raw.startSeason);
+      else if(raw.endSeason!=null && raw.contractYears) y = Number(raw.endSeason) - Number(raw.contractYears) + 1;
+      if(!isFinite(y) || y>2024) return;
+      const conventionalISO = `${y}-08-30`;
+      const curTs = r.date? Date.parse(r.date): null;
+      if(!curTs || curTs >= APP_START_TS || r.date===conventionalISO || r.date==null){ r.date = conventionalISO; }
+    });
+  } catch(e){ console.warn('Post-dedupe legacy date adjust fail', e); }
+  
+  // === HARD FILTER (anti-DUP contamination) ===
+  // Conserva solo trasferimenti/contratti relativi a club per i quali esiste "evidenza esterna" del canonical player:
+  //  - roster entry (original) oppure roster entry di prestito (loaned/loanFrom) con playerId===targetPid & original
+  //  - presenza in snapshot asta confermata
+  //  - transazione con meta.playerId===targetPid
+  //  - operazione di mercato che coinvolge targetPid (clubA/clubB)
+  //  - presenza in match lineup (slot.playerId===targetPid)
+  // NON aggiungiamo più club solo perché compaiono in history (evita che il club di un DUP entri nell'insieme).
+  try {
+    const externalEvidenceClubIds = new Set();
+    // roster
+    (data.clubs||[]).forEach(c=>{ if((c.roster||[]).some(r=> r.playerId===targetPid && r.original)) externalEvidenceClubIds.add(c.id); });
+    // snapshots
+    Object.values(data.meta?.auctionsConfirmed||{}).forEach(snap=>{ if(!snap||!snap.clubs) return; Object.entries(snap.clubs).forEach(([cid,arr])=>{ if(Array.isArray(arr) && arr.some(it=> it.playerId===targetPid)) externalEvidenceClubIds.add(cid); }); });
+    // transactions
+    (data.clubs||[]).forEach(c=> (c.transactions||[]).forEach(tx=>{ if(tx && tx.meta && tx.meta.playerId===targetPid) externalEvidenceClubIds.add(c.id); }));
+    // market operations (clubA clubB se targetPid coinvolto)
+    (data.marketOperations||[]).forEach(op=>{
+      try {
+        const canon = (id)=> (data.meta && data.meta.canonicalMap && data.meta.canonicalMap[id]) || id;
+        const involved = Array.isArray(op.players) && op.players.some(px=> px && (canon(px.playerId)===targetPid || canon(px.id)===targetPid));
+        if(!involved) return;
+        if(op.clubA) externalEvidenceClubIds.add(op.clubA);
+        if(op.clubB) externalEvidenceClubIds.add(op.clubB);
+      } catch(_){ }
+    });
+    // matches
+    try { Object.values(data.meta?.matches||{}).filter(Boolean).forEach(m=>{ ['home','away'].forEach(side=>{ const clubId = side==='home'? m.homeClubId : m.awayClubId; const lu=(m.lineups&&m.lineups[side])||{starters:[],bench:[]}; [...(lu.starters||[]),...(lu.bench||[])].forEach(slot=>{ if(slot && slot.playerId===targetPid) externalEvidenceClubIds.add(clubId); }); }); }); } catch(_){ }
+    if(externalEvidenceClubIds.size){
+      // Filtra TUTTI i transfers e wages per club evidenziato (prima del dedupe successivo)
+      for(let i=transfers.length-1;i>=0;i--){ const t = transfers[i]; if(!(t && externalEvidenceClubIds.has(t.clubId))) transfers.splice(i,1); }
+      for(let i=wages.length-1;i>=0;i--){ const w = wages[i]; if(!(w && externalEvidenceClubIds.has(w.clubId))) wages.splice(i,1); }
+    }
+  } catch(e){ console.warn('Hard filter anti-DUP failed', e); }
+  // Reference to full player history for contract inference
+  let playerHistoryRef = [];
+  try { const _pl = data.players.find(p=> p.id === targetPid); if(_pl && Array.isArray(_pl.history)) playerHistoryRef = _pl.history.slice(); } catch(e){}
+
+  // Integra prestiti dal registro operazioni mercato (prestito e ritorno programmato)
+  try {
+    (data.marketOperations||[]).forEach(op => {
+      if(!op || !/prestito/.test(op.type)) return;
+      if(!Array.isArray(op.players)) return;
+      const canon = (id)=> (data.meta && data.meta.canonicalMap && data.meta.canonicalMap[id]) || id;
+      if(!op.players.some(px=> canon(px.playerId) === targetPid)) return;
+      if(!op.clubA || !op.clubB) return; // richiede club cedente e acquirente
+      const lender = data.clubs.find(c=> c.id===op.clubA);
+      const borrower = data.clubs.find(c=> c.id===op.clubB);
+      if(!borrower) return;
+      // Evento iniziale prestito
+      transfers.push({ date: op.date || null, clubId: borrower.id, price: (op.price!=null? op.price: null), source: 'loan', raw: op });
+      // Verifica riscatto per questo giocatore
+      const redeemedRec = (op.redeemedPlayers||[]).find(r=> r.playerId === targetPid);
+      if(redeemedRec){
+        transfers.push({ date: redeemedRec.at || redeemedRec.date || null, clubId: borrower.id, price: redeemedRec.price!=null? redeemedRec.price: (op.redeemPrice||null), source: 'redeem', raw: Object.assign({}, op, { redeemedRec }) });
+      } else if(op.loanEndSeason){
+        // Se non riscattato mostra ritorno programmato
+        const returnDate = (op.loanEndSeason+1) + '-06-30';
+        if(lender) transfers.push({ date: returnDate, clubId: lender.id, price: null, source: 'loan_return', raw: op });
+      }
+    });
+  } catch(e){ console.warn('Errore integrazione prestiti carriera', e); }
+
+  // Integra trasferimenti e uscita dalla Serie A dal registro operazioni mercato
+  try {
+    (data.marketOperations||[]).forEach(op => {
+      if(!op) return;
+      // Trasferimento: aggiungi join nel club B con prezzo
+      if(op.type==='trasferimento' && Array.isArray(op.players)){
+        const canon = (id)=> (data.meta && data.meta.canonicalMap && data.meta.canonicalMap[id]) || id;
+        const involved = op.players.some(px=> px && canon(px.playerId)===targetPid);
+        if(involved && op.clubB){
+          transfers.push({ date: op.date || null, clubId: op.clubB, price: (op.price!=null? op.price:null), source: 'transfer_join', raw: op });
+        }
+      }
+      // Lascia Serie A: evento senza club di destinazione; usa clubA per coerenza chiave log
+      // IMPORTANTE: aggiungi solo l'evento del club ORIG (primo club)
+      if(op.type==='lascia_serie_a' && Array.isArray(op.players)){
+        const canon = (id)=> (data.meta && data.meta.canonicalMap && data.meta.canonicalMap[id]) || id;
+        const involved = op.players.some(px=> (px && (canon(px.playerId)===targetPid || canon(px.id)===targetPid)));
+        if(involved){
+          const cid = op.clubA || null;
+          // Verifica che questo sia il club ORIG (primo club nella history)
+          if(cid && isOrigClubForPlayer(cid)){
+            transfers.push({ date: op.date || null, clubId: cid, price: (op.amount!=null? op.amount:null), source: 'leave_league', raw: op });
+          }
+        }
+      }
+    });
+  } catch(e){ console.warn('Errore integrazione trasferimenti/uscite carriera', e); }
+
+  // Prima di dedupe transfers: mantieni solo righe relative a club dove il giocatore è ORIG
+  // USA IL HELPER GLOBALE isOrigClubForPlayer per rispettare la logica "primo club" per chi ha lasciato la Serie A
+  try {
+    const origClubIds = new Set();
+    (data.clubs||[]).forEach(cl => { if((cl.roster||[]).some(r=> r.playerId===targetPid && r.original)) origClubIds.add(cl.id); });
+    
+    // Per i giocatori che hanno lasciato la Serie A, usa solo il primo club (già calcolato in _globalHistoryOrigClubs)
+    if(!_isPlayerStillInRoster && _firstOrigClubId){
+      // Il player ha lasciato: usa solo il primo club
+      origClubIds.add(_firstOrigClubId);
+    } else {
+      // Player ancora in roster: includi tutti i club dalla history
+      try {
+        const plHist = (data.players.find(p=> p.id===targetPid)||{}).history||[];
+        plHist.forEach(ev => {
+          if(!ev || !ev.clubId) return;
+          if(ev.type==='join_club' || ev.type==='renew_contract' || ev.type==='original_promotion'){
+            if(ev.original===true || ev.originalQuote!=null || (ev.previous && ev.previous.originalQuote!=null)) origClubIds.add(ev.clubId);
+          }
+          if(ev.type==='leave_league' || ev.type==='release'){
+            const hadJoin = plHist.some(e2=> e2 && e2.clubId===ev.clubId && e2.type==='join_club');
+            if(hadJoin) origClubIds.add(ev.clubId);
+          }
+        });
+      } catch(_){ }
+    }
+    transfers.forEach(t=>{ if(!t) return; if(['transfer_join','promotion','snapshot','synthetic_initial','history_join'].includes(t.source)) origClubIds.add(t.clubId); });
+    for(let i=transfers.length-1;i>=0;i--){ const t = transfers[i]; if(!t){ transfers.splice(i,1); continue; } if(!origClubIds.has(t.clubId)) transfers.splice(i,1); }
+  } catch(e){ console.warn('Filtro transfers solo ORIG fallito', e); }
+  // dedupe transfers by club+date+price+source per evitare collisioni
+  const transMap = new Map();
+  transfers.forEach(t => {
+    const key = `${t.clubId}::${t.date||''}::${t.price}::${t.source}`;
+    if(!transMap.has(key)) transMap.set(key, t);
+  });
+  let transfersArr = Array.from(transMap.values()).sort((a,b)=> (b.date?new Date(b.date).getTime():0) - (a.date?new Date(a.date).getTime():0));
+  
+  // DEDUPLICA leave_league: se ci sono più eventi "lascia Serie A" con stessa data, mantieni solo il PRIMO club
+  // (quello con signedAt più antico nel backup dell'operazione, ovvero il club ORIG originale)
+  try {
+    const leaveEvents = transfersArr.filter(t=> t.source === 'leave_league');
+    if(leaveEvents.length > 1){
+      // Raggruppa per data
+      const byDate = new Map();
+      leaveEvents.forEach(t=> {
+        const d = (t.date || '').slice(0,10);
+        if(!byDate.has(d)) byDate.set(d, []);
+        byDate.get(d).push(t);
+      });
+      // Per ogni data con più eventi, tieni solo quello con signedAt più ANTICO (primo club = originale)
+      byDate.forEach((evts, date)=> {
+        if(evts.length <= 1) return;
+        // Trova l'evento con signedAt più antico nel backup
+        let bestEvt = evts[0];
+        let bestTs = Infinity; // Inizia con infinito per trovare il minimo
+        evts.forEach(evt => {
+          try {
+            const backup = evt.raw && evt.raw.backup;
+            if(backup && Array.isArray(backup.players)){
+              const px = backup.players.find(p=> p.playerId === targetPid);
+              if(px && px.preA && px.preA.signedAt){
+                const ts = Date.parse(px.preA.signedAt);
+                if(!isNaN(ts) && ts < bestTs){ bestTs = ts; bestEvt = evt; } // < invece di >
+              }
+            }
+          } catch(_){}
+        });
+        // Rimuovi tutti i leave_league di questa data tranne il migliore (primo club)
+        for(let i=transfersArr.length-1; i>=0; i--){
+          const t = transfersArr[i];
+          if(t.source==='leave_league' && (t.date||'').slice(0,10)===date && t!==bestEvt){
+            transfersArr.splice(i,1);
+          }
+        }
+      });
+    }
+  } catch(e){ console.warn('Deduplica leave_league fallita', e); }
+  
+  // Rimozione post-dedup: snapshot di club dove il player non è / non è mai stato ORIG
+  try {
+    const origClubIdsNow = new Set();
+    (data.clubs||[]).forEach(c=>{ if((c.roster||[]).some(r=> r.playerId===targetPid && r.original)) origClubIdsNow.add(c.id); });
+    transfersArr = transfersArr.filter(t=> !(t.source==='snapshot' && !origClubIdsNow.has(t.clubId)));
+  } catch(e){ console.warn('Post-dedup snapshot prune failed', e); }
+  // Reordering preferenziale (UI): mostra la riga Svincolo prima della nuova squadra ORIG anche se la data dell'acquisizione è precedente
+  try {
+    const MAX_WINDOW_MS = 14*24*60*60*1000; // 14 giorni
+    const isAcquisition = (t)=> ['snapshot','acquisto','promotion','transfer_join'].includes(t.source);
+    const releases = transfersArr.filter(t=> t && t.source==='release');
+    releases.forEach(rel => {
+      if(!rel || !rel.date) return; const relTs = Date.parse(rel.date); if(isNaN(relTs)) return;
+      const cands = transfersArr.filter(t=> t && t!==rel && t.clubId!==rel.clubId && t.date && isAcquisition(t));
+      const best = cands.map(c=> ({ c, d: relTs - Date.parse(c.date) }))
+        .filter(o=> o.d>0 && o.d <= MAX_WINDOW_MS)
+        .sort((a,b)=> a.d - b.d)[0];
+      if(best){
+        const idxRel = transfersArr.indexOf(rel); const idxAcq = transfersArr.indexOf(best.c);
+        // Ora imponiamo: nuova squadra PRIMA dello svincolo
+        if(idxRel < idxAcq){ const tmp = transfersArr[idxRel]; transfersArr[idxRel] = transfersArr[idxAcq]; transfersArr[idxAcq] = tmp; }
+      }
+    });
+  } catch(e){ console.warn('Reordering release/acquisition failed', e); }
+
+  // Costruisci set di righe da evidenziare (promozione a ORIG) anche se l'evento promotion non esiste sul canonical id.
+  const promotionTransferHighlight = new Set();
+  // Mappa transfer evidenziato -> riga release associata usata per stabilire la promozione
+  const promotionTransferReleaseMap = new Map();
+  try {
+  const MAX_WINDOW_MS = 14*24*60*60*1000;
+    const releaseRows = transfersArr.filter(r=> r && r.source==='release' && r.date);
+    // Club in cui il giocatore è ORIG attualmente (o lo è diventato)
+    const origClubsNow = new Set();
+    (data.clubs||[]).forEach(c=>{ if((c.roster||[]).some(r=> r.playerId===targetPid && r.original)) origClubsNow.add(c.id); });
+    transfersArr.forEach(t=>{
+      if(!t || !t.date) return;
+      if(t.source==='release') return;
+      if(!origClubsNow.has(t.clubId)) return;
+      const tTs = Date.parse(t.date); if(isNaN(tTs)) return;
+      // Deve essere la riga più recente (cronologicamente) per quel club (più in alto essendo ordinati decrescenti) => nessuna altra riga con stessa clubId e data più recente
+      const newer = transfersArr.some(o=> o!==t && o.clubId===t.clubId && o.date && Date.parse(o.date) > tTs);
+      if(newer) return; // non è la prima riga per quel club
+      // Esiste uno svincolo successivo (data >= tTs) di un club diverso entro finestra: indica passaggio di ORIG
+    // Seleziona la release successiva più vicina di un club diverso (delta positivo minimo)
+    let chosenRelease = null; let chosenDelta = Infinity;
+    releaseRows.forEach(rel=>{ const rTs = Date.parse(rel.date); if(isNaN(rTs)) return; if(rel.clubId===t.clubId) return; const d = rTs - tTs; if(d>=0 && d <= MAX_WINDOW_MS && d < chosenDelta){ chosenDelta = d; chosenRelease = rel; } });
+    if(chosenRelease){ promotionTransferHighlight.add(t); promotionTransferReleaseMap.set(t, chosenRelease); }
+      // fallback: se t.source==='promotion' evidenzia sempre
+    if(t.source==='promotion'){ promotionTransferHighlight.add(t); if(!promotionTransferReleaseMap.has(t)){ // associa release più vicina (anche precedente) se esiste per copia data
+      let closest = null; let bestAbs = Infinity; releaseRows.forEach(rel=>{ const rTs = Date.parse(rel.date); if(isNaN(rTs)) return; const diff = Math.abs(rTs - tTs); if(diff < bestAbs){ bestAbs = diff; closest = rel; } }); if(closest) promotionTransferReleaseMap.set(t, closest); }
+    }
+    });
+  } catch(e){ console.warn('Build promotionTransferHighlight failed', e); }
+
+  // (RIMOSSO vecchi filtri fondatore) — la logica definitiva verrà applicata direttamente su transfersArr/wagesArr prima del rendering
+
+  // render transfers and wages side-by-side in a responsive two-column layout
+  // LATE-STAGE CLEANUP v2: Mantieni tutti e soli i club dove il canonical è ORIG attuale o lo è stato storicamente (join_club / original_promotion / snapshot iniziale) ma elimina club di sola attività DUP.
+  try {
+    const allowedOriginalClubIdsFromHistoryAndRoster = new Set();
+    // Roster attuale (original)
+    (data.clubs||[]).forEach(c=>{ if((c.roster||[]).some(r=> r.playerId===targetPid && r.original)) allowedOriginalClubIdsFromHistoryAndRoster.add(c.id); });
+    // History original (join_club con original flag/quote, original_promotion)
+    try {
+      const plObj = data.players.find(p=> p.id===targetPid);
+      if(plObj && Array.isArray(plObj.history)){
+        plObj.history.forEach(h=>{ if(!h||!h.clubId) return; if(h.type==='join_club' || h.type==='original_promotion'){ if(h.original===true || h.originalQuote!=null) allowedOriginalClubIdsFromHistoryAndRoster.add(h.clubId); } });
+      }
+    } catch(_){ }
+    // Snapshot di acquisizione iniziale: se esiste un'unica snapshot ORIG (acquisto asta) che ha prodotto roster originale poi trasferito, includila.
+  transfers.forEach(t=>{ if(t && t.source==='snapshot' && t.raw && t.raw.meta){ const clubId=t.clubId; if((data.clubs||[]).some(c=> c.id===clubId && (c.roster||[]).some(r=> r.playerId===targetPid && r.original))) { allowedOriginalClubIdsFromHistoryAndRoster.add(clubId); } } });
+    // Includi anche i club emersi da trasferimenti mercato (transfer_join, redeem, loan, loan_return, leave_league)
+    transfers.forEach(t=>{ if(!t||!t.clubId) return; if(['transfer_join','redeem','loan','loan_return','leave_league'].includes(t.source)) allowedOriginalClubIdsFromHistoryAndRoster.add(t.clubId); });
+    if(allowedOriginalClubIdsFromHistoryAndRoster.size){
+      transfersArr = transfersArr.filter(t=> t && allowedOriginalClubIdsFromHistoryAndRoster.has(t.clubId));
+      wagesArr = wagesArr.filter(w=> allowedOriginalClubIdsFromHistoryAndRoster.has(w.clubId));
+    }
+  } catch(e){ console.warn('Late-stage cleanup v2 failed', e); }
+  // HARD SNAPSHOT CUT: conserva snapshot solo del primo club con roster originale tra tutti gli id omonimi
+  try {
+    const playerMain = data.players.find(p=> p.id===targetPid);
+    const norm = playerMain && playerMain.name ? playerMain.name.trim().toLowerCase() : null;
+    if(norm){
+      const groupIds = (data.players||[]).filter(p=> p && p.name && p.name.trim().toLowerCase()===norm).map(p=> p.id);
+      // trova earliest original roster club
+      let earliestClub = null; let earliestTs = Infinity;
+      (data.clubs||[]).forEach(c=> (c.roster||[]).forEach(r=>{ if(r.original && groupIds.includes(r.playerId)){ const t=Date.parse(r.signedAt||r.addedAt||r.ts||`${r.startSeason||9999}-08-30`); if(!isNaN(t) && t<earliestTs){ earliestTs=t; earliestClub=c.id; } } }));
+      if(earliestClub){
+        transfersArr = transfersArr.filter(t=> !(t.source==='snapshot' && t.clubId!==earliestClub));
+      }
+    }
+  } catch(e){ console.warn('Hard snapshot cut failed', e); }
+
+  // MULTI-CLUB CANONICAL ORIGINAL FILTER (Scenario A vs B):
+  // Scenario A (vero trasferimento ORIG->ORIG): mantieni tutti i club dove il CANONICAL player (targetPid) è stato ORIG.
+  // Scenario B (asta DUP in altro club): il CANONICAL non risulta ORIG in quel club => escludi la riga snapshot/acquisto.
+  try {
+    const canonicalPlayer = data.players.find(p=> p.id===targetPid) || {};
+    const canonicalOriginalClubIds = new Set();
+    // Roster entries ORIGINAL del canonical
+    (data.clubs||[]).forEach(c=>{ if((c.roster||[]).some(r=> r.playerId===targetPid && r.original)) canonicalOriginalClubIds.add(c.id); });
+    // History join/promotions ORIGINAL del canonical
+    if(Array.isArray(canonicalPlayer.history)){
+      canonicalPlayer.history.forEach(h=>{ if(!h||!h.clubId) return; if((h.type==='join_club' || h.type==='original_promotion') && (h.original===true || h.originalQuote!=null)) canonicalOriginalClubIds.add(h.clubId); });
+    }
+    // Estendi il set anche con i club presenti nelle righe transfer già costruite (mercato/asta)
+    try {
+      (transfersArr||[]).forEach(t=>{ if(!t||!t.clubId) return; if(['transfer_join','loan','loan_return','redeem','snapshot','leave_league','promotion','release','synthetic_initial'].includes(t.source)) canonicalOriginalClubIds.add(t.clubId); });
+    } catch(_){ }
+    if(canonicalOriginalClubIds.size){
+      transfersArr = transfersArr.filter(t=> canonicalOriginalClubIds.has(t.clubId));
+      wagesArr = wagesArr.filter(w=> canonicalOriginalClubIds.has(w.clubId));
+    }
+  } catch(e){ console.warn('Multi-club canonical original filter failed', e); }
+
+  function buildTransferInner(){
+    // Se il log ha eventi, la tabella Carriera è guidata ESCLUSIVAMENTE dal log: tutto ciò che è selezionato (e non eliminato) compare.
+    let log = [];
+    try { log = getPlayerLogForGroup(data, targetPid) || []; } catch(_){ log = []; }
+    let filtered = [];
+    if(Array.isArray(log) && log.length){
+      // NOTA: lose_originality è escluso dalla carriera per evitare duplicati (mostriamo solo gain_originality)
+      const isTransferLike = (t)=> ['snapshot','transfer_join','loan','loan_return','redeem','leave_league','release','promotion','gain_originality'].includes(t);
+      const isAcq = (t)=> (t==='snapshot' || t==='transfer_join');
+      const isOriginalityChange = (t)=> (t==='gain_originality');
+      const effSel = (ev)=> {
+        // Eventi di cambio originalità sono sempre mostrati nella carriera
+        if(isOriginalityChange(ev.type)) return true;
+        return (ev.pinned===true ? (ev.selected!==false) : isOrigClubForPlayerAtDate(ev.clubId, ev.date));
+      };
+      // If the user pinned-deselected any acquisition for a club, hide all acquisitions for that club
+      const explicitDeselectedAcqClubs = new Set();
+      try {
+        (log||[]).forEach(ev=>{ if(!ev||!isAcq(ev.type)||ev.deleted===true) return; if(ev.pinned===true && ev.selected===false && ev.clubId) explicitDeselectedAcqClubs.add(ev.clubId); });
+      } catch(_){ }
+      // Start from selected events
+      let tmp = log.filter(ev => ev && isTransferLike(ev.type) && ev.deleted!==true && effSel(ev))
+                   .map(ev => ({ date: ev.date || null, clubId: ev.clubId, price: (ev.price!=null? ev.price:null), source: ev.type, raw: ev }));
+      // Remove acquisitions for clubs explicitly deselected
+      if(explicitDeselectedAcqClubs.size){ tmp = tmp.filter(it=> !(isAcq(it.source) && explicitDeselectedAcqClubs.has(it.clubId))); }
+      // Collapse acquisitions across snapshot/transfer_join: per club, keep only the earliest; prefer snapshot when tie
+      try {
+        const earliestByClub = new Map(); // clubId -> { ts, type }
+        tmp.forEach(it=>{
+          if(!it || !it.clubId || !isAcq(it.source)) return;
+          const ts = it.date ? Date.parse(it.date) : NaN; if(isNaN(ts)) return;
+          const cur = earliestByClub.get(it.clubId);
+          if(!cur || ts < cur.ts || (ts===cur.ts && it.source==='snapshot' && cur.type!=='snapshot')){
+            earliestByClub.set(it.clubId, { ts, type: it.source });
+          }
+        });
+        if(earliestByClub.size){
+          tmp = tmp.filter(it=>{
+            if(!it || !isAcq(it.source) || !it.clubId || !it.date) return true;
+            const ts = Date.parse(it.date); if(isNaN(ts)) return true;
+            const ref = earliestByClub.get(it.clubId);
+            if(!ref) return true;
+            return ts===ref.ts && it.source===ref.type;
+          });
+        }
+        // Additional dedup: if multiple identical acquisitions remain for same club/date/type/price, keep only one
+        const seen = new Set();
+        tmp = tmp.filter(it=>{
+          if(!it || !it.clubId) return true;
+          const day = (it.date||'').slice(0,10);
+          const priceKey = (it.price==null || it.price==='') ? '' : String(it.price);
+          const key = `${it.source}::${it.clubId}::${day}::${priceKey}`;
+          if(seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        // DEDUPLICA leave_league: se più eventi "lascia Serie A" con stessa data, tieni solo uno
+        const leaveEvts = tmp.filter(t=> t.source === 'leave_league');
+        if(leaveEvts.length > 1){
+          const byDate = new Map();
+          leaveEvts.forEach(t=> {
+            const d = (t.date || '').slice(0,10);
+            if(!byDate.has(d)) byDate.set(d, []);
+            byDate.get(d).push(t);
+          });
+          byDate.forEach((evts, date)=> {
+            if(evts.length <= 1) return;
+            // Trova quello con signedAt più ANTICO (primo club = originale) guardando le marketOperations
+            let bestEvt = evts[0];
+            let bestTs = Infinity; // Inizia con infinito per trovare il minimo
+            evts.forEach(evt => {
+              try {
+                // Cerca l'operazione corrispondente per ottenere il backup
+                const opId = evt.raw && evt.raw.id ? evt.raw.id.replace(/^op_/,'').split('_')[0] : null;
+                const op = (data.marketOperations||[]).find(o=> o.id === ('op_'+opId) || o.id === opId || (evt.raw && o.id === evt.raw.opId));
+                if(op && op.backup && Array.isArray(op.backup.players)){
+                  const px = op.backup.players.find(p=> p.playerId === targetPid);
+                  if(px && px.preA && px.preA.signedAt){
+                    const ts = Date.parse(px.preA.signedAt);
+                    if(!isNaN(ts) && ts < bestTs){ bestTs = ts; bestEvt = evt; } // < invece di >
+                  }
+                }
+              } catch(_){}
+            });
+            // Rimuovi duplicati
+            for(let i=tmp.length-1; i>=0; i--){
+              if(tmp[i].source==='leave_league' && (tmp[i].date||'').slice(0,10)===date && tmp[i]!==bestEvt){
+                tmp.splice(i,1);
+              }
+            }
+          });
+        }
+      } catch(_){ }
+      // Sort after collapsing
+      tmp.sort((a,b)=> (a.date?Date.parse(a.date):0) - (b.date?Date.parse(b.date):0));
+      filtered = tmp;
+    } else {
+      // Log vuoto: usa la ricostruzione automatica
+      if(!transfersArr.length) return '<div class="note">Nessun trasferimento registrato per questo giocatore.</div>';
+      filtered = transfersArr.slice();
+    }  const rows = filtered.map(t=>{
+      const date = t.date ? (new Date(t.date)).toLocaleDateString('it-IT') : '-';
+      const club = data.clubs.find(c=> c.id===t.clubId) || { id: t.clubId, name: t.clubId };
+      const logoHtml = club.logo ? `<img class="table-logo-img" src='${club.logo}' alt='${club.name}'/>` : `<div class="table-logo-fallback">${(club.name||'').split(' ').map(w=>w[0]).slice(0,2).join('')}</div>`;
+      // Prezzo: prova dal log, altrimenti cerca nell'operazione di mercato originale
+      let price = t.price;
+      if(price == null && t.raw){
+        try {
+          // Estrai opId dall'id evento (es: op_op_xxx_leave_pid_clubId -> op_xxx)
+          const evId = t.raw.id || '';
+          // Pattern: op_OPID_actiontype_... dove OPID può essere op_xxx
+          const opIdMatch = evId.match(/^op_(op_[^_]+)_/);
+          if(opIdMatch){
+            const opId = opIdMatch[1]; // già include 'op_'
+            const op = (data.marketOperations||[]).find(o=> o.id === opId);
+            if(op && op.price != null) price = op.price;
+          }
+        } catch(_){}
+      }
+      price = price != null ? price : '-';
+  let typeLabel = (t.source === 'snapshot' || (t.raw && t.raw.type === 'snapshot')) ? 'Asta' : 'Trasferimento';
+  if(t.source === 'loan') typeLabel = 'Prestito';
+  else if(t.source === 'loan_return') typeLabel = 'Fine prestito';
+  else if(t.source === 'redeem') typeLabel = 'Riscatto';
+  else if(t.source === 'leave_league') typeLabel = 'Lascia la Serie A';
+  else if(t.source === 'release') typeLabel = 'Svincolo';
+  else if(t.source === 'promotion') typeLabel = 'Nuovo ORIG';
+  else if(t.source === 'gain_originality') typeLabel = 'Riceve ORIG.';
+  else if(t.source === 'lose_originality') typeLabel = 'Cede ORIG.';
+      const arrow = t.source === 'loan' ? `<span style='font-weight:700;margin-right:6px;color:#334;'>→</span>` : '';
+      // Order: Data | Club (logo + name) | Tipo | Prezzo
+      const rowClass = (t.source==='release') ? ' class="row-release"' : '';
+      const isPromo = promotionTransferHighlight.has(t);
+      const associatedRelease = isPromo ? promotionTransferReleaseMap.get(t) : null;
+      if(isPromo){
+        typeLabel = 'Diventa ORIG.'; // rimosso simbolo stella
+      }
+      // Se promozione: data visualizzata deve coincidere con release associata (senza alterare ordinamento interno) e prezzo nascosto
+      const displayDate = (isPromo && associatedRelease && associatedRelease.date) ? (new Date(associatedRelease.date)).toLocaleDateString('it-IT') : date;
+      const displayPrice = isPromo ? '-' : price;
+      if(t.source === 'leave_league'){
+        // Nessun club: mostra solo un aereo ✈ nella colonna Club
+        return `<tr${rowClass}><td style='width:140px'>${displayDate}</td>`+
+          `<td style='text-align:left;white-space:nowrap'><div style='display:inline-flex;align-items:center;gap:8px;font-size:18px;' title='Lascia la Serie A'>✈</div></td>`+
+          `<td style='width:120px'>${typeLabel}</td><td style='width:80px'>${displayPrice}</td></tr>`;
+      }
+  return `<tr${rowClass}><td style='width:140px'>${displayDate}</td><td style='text-align:left;white-space:nowrap'><a href='club.html?id=${club.id}' style='display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:inherit;'>` +
+  `${arrow}<span class='table-logo'>${logoHtml}</span>` +
+  `<span style='font-weight:600;margin-left:8px;display:inline-flex;align-items:center'>${club.name}</span></a></td><td style='width:120px'>${typeLabel}</td><td style='width:80px'>${displayPrice}</td></tr>`;
+    }).join('');
+  return `<h4 style=\"margin-top:12px\">Carriera</h4><table class='data-table table-compact'><colgroup><col style='width:140px'><col><col style='width:120px'><col style='width:80px'></colgroup><thead><tr><th>Data</th><th>Club</th><th>Tipo</th><th>Prezzo</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  function buildWagesInner(){
+    // Tabella Contratti: log prioritario, altrimenti ricostruzione automatica
+    let log = [];
+    try { log = getPlayerLogForGroup(data, targetPid) || []; } catch(_){ }
+    let warr = [];    if(Array.isArray(log) && log.length){
+      const isContractLikeType = (t)=> ['contract','renew'].includes(t);
+      // Pattern per ID contratti di acquisizione (include anche op_ per trasferimento originalità)
+      const isAcqContractId = (id)=> typeof id==='string' && /^(snapc_|histc_|opc_joinc_|origtx_|op_)/.test(id);
+        // Per i contratti, dobbiamo essere più restrittivi: un contratto è valido solo se
+      // il club era ORIG in quella data OPPURE se il contratto è stato creato dal trasferimento originalità
+      const effSel = (ev)=> {
+        if(ev.pinned===true) return (ev.selected!==false);
+        // Contratti creati dal trasferimento originalità sono sempre validi
+        if(ev.source === 'originality_transfer_backfill' || ev.source === 'originality_transfer') return true;
+        // Per altri contratti, verifica se il club era ORIG in quella data
+        if(!ev.date) {
+          console.log('[wages] Contratto senza data, escluso:', ev.clubId, ev.id);
+          return false; // Contratti senza data non possono essere verificati
+        }
+        const result = isOrigClubForPlayerAtDate(ev.clubId, ev.date);
+        console.log('[wages] Contratto check:', ev.clubId, ev.date, 'isOrig:', result, 'id:', ev.id);
+        return result;
+      };
+      
+      const explicitDeselectedAcqContractClubs = new Set();
+      try { (log||[]).forEach(ev=>{ if(!ev) return; if(ev.type==='contract' && isAcqContractId(ev.id) && ev.pinned===true && ev.selected===false && ev.clubId) explicitDeselectedAcqContractClubs.add(ev.clubId); }); } catch(_){ }
+      let tmp = log.filter(ev => ev && isContractLikeType(ev.type) && ev.deleted!==true && effSel(ev) && ev.wage!=null)
+                   .map(ev => ({ date: ev.date || null, clubId: ev.clubId||null, wage: ev.wage, source: ev.type, raw: ev }));
+      if(explicitDeselectedAcqContractClubs.size){
+        tmp = tmp.filter(w=>{ if(!w||!w.raw||w.source!=='contract') return true; return !explicitDeselectedAcqContractClubs.has(w.clubId); });
+      }
+      // Collapse ONLY acquisition-level contract rows (snapc_/histc_/opc_joinc_), NEVER renew rows
+      try {
+        const earliestAcqContractTsByClub = new Map();
+        tmp.forEach(w=>{ if(!w||!w.raw||w.source!=='contract') return; const id=w.raw.id; if(!isAcqContractId(id)) return; if(!w.clubId||!w.date) return; const ts=Date.parse(w.date); if(isNaN(ts)) return; const cur=earliestAcqContractTsByClub.get(w.clubId); if(cur==null||ts<cur) earliestAcqContractTsByClub.set(w.clubId, ts); });
+        if(earliestAcqContractTsByClub.size){
+          tmp = tmp.filter(w=>{ if(!w||!w.raw||w.source!=='contract') return true; const id=w.raw.id; if(!isAcqContractId(id)) return true; if(!w.clubId||!w.date) return true; const ts=Date.parse(w.date); if(isNaN(ts)) return true; return ts===earliestAcqContractTsByClub.get(w.clubId); });
+        }
+      } catch(_){ }
+      // Sort DESC (più recenti in alto)
+      tmp.sort((a,b)=> (b.date?Date.parse(b.date):0) - (a.date?Date.parse(a.date):0));
+      warr = tmp;
+      // Enrich renew rows with history new/previous packages
+      try {
+        const pl = data.players.find(p=> p.id===targetPid) || {}; const hist = Array.isArray(pl.history)? pl.history:[];
+        warr.forEach(w=>{ if(!w||w.source!=='renew'||!w.date) return; const day = (w.date||'').slice(0,10); const h = hist.find(ev=> ev && ev.type==='renew_contract' && ev.clubId===w.clubId && (ev.date||'').slice(0,10)===day); if(h){ w.raw = w.raw||{}; w.raw.new = h.new||null; w.raw.previous = h.previous||null; } });
+      } catch(_){ }
+      // >>> PATCH: Integra righe da wagesArr per club ORIG nel roster che mancano nel log <<<
+      // Questo serve a mostrare contratti ereditati (contractMode:'keep') che potrebbero non avere eventi nel log
+      try {
+        const clubsInWarr = new Set(warr.map(w=> w && w.clubId).filter(Boolean));
+        const origClubsInRoster = new Set();
+        (data.clubs||[]).forEach(c=>{ if((c.roster||[]).some(r=> r.playerId===targetPid && r.original)) origClubsInRoster.add(c.id); });
+        // Per ogni club ORIG nel roster che non ha righe in warr, cerca in wagesArr
+        origClubsInRoster.forEach(cid => {
+          if(clubsInWarr.has(cid)) return;
+          const fromWages = wagesArr.filter(w=> w && w.clubId===cid && w.wage!=null);
+          if(fromWages.length){
+            fromWages.forEach(w=> warr.push(w));
+            clubsInWarr.add(cid);
+          }
+        });
+        // Re-sort dopo integrazione
+        if(warr.length) warr.sort((a,b)=> (b.date?Date.parse(b.date):0) - (a.date?Date.parse(a.date):0));
+      } catch(e){ console.warn('Patch integrazione wagesArr in warr fallita', e); }
+    } else {
+      if(!wagesArr.length) return '<div class="note" style="margin-top:12px">Nessun contratto registrato per questo giocatore.</div>';
+      warr = wagesArr.slice();
+      try { warr.sort((a,b)=> (b.date?Date.parse(b.date):0) - (a.date?Date.parse(a.date):0)); } catch(_){ }
+    }
+
+    // Helper: later renew existence check (only consider renew sources)
+    const hasLaterRenew = (clubId, dateIso)=>{ if(!clubId||!dateIso) return false; const base = Date.parse(dateIso); if(isNaN(base)) return false; return warr.some(r=> r && (r.source==='history_renew' || r.source==='renew') && r.clubId===clubId && r.date && Date.parse(r.date)>base); };
+
+    // Preserve original wage for join rows (store _originalWage once)
+    warr.forEach(w=>{ if(!w) return; const isJoin = (w.source==='history_join' || (w.source==='contract' && w.raw && typeof w.raw.id==='string' && /^(snapc_|histc_|opc_joinc_)/.test(w.raw.id))); if(isJoin){ if(!w.raw) w.raw={}; if(w.raw._originalWage==null) w.raw._originalWage = (w.raw.wage!=null? w.raw.wage : w.wage); if(w._harmonized && w.raw._originalWage!=null) { w.wage = w.raw._originalWage; } } });
+
+    // Promotion highlight reuse
+    const promotionContractHighlightClubIds = new Set(); promotionTransferHighlight.forEach(t=> promotionContractHighlightClubIds.add(t.clubId));
+    const promotionClubReleaseDate = {}; try { promotionTransferReleaseMap.forEach((rel,tr)=>{ if(rel&&rel.date) promotionClubReleaseDate[tr.clubId]=rel.date; }); } catch(_){ }
+    const firstWageRowByClub = {}; warr.forEach(w=>{ if(w&&w.date){ const cur=firstWageRowByClub[w.clubId]; if(!cur || Date.parse(w.date)>Date.parse(cur.date||'1970-01-01')) firstWageRowByClub[w.clubId]=w; } });
+
+    const wrows = warr.map(w=>{
+      const dateRaw = w.date||null; const date = dateRaw ? (new Date(dateRaw)).toLocaleDateString('it-IT') : '-';
+      const club = data.clubs.find(c=> c.id===w.clubId) || { id:w.clubId, name:w.clubId };
+      const logoHtml = club.logo ? `<img class="table-logo-img" src='${club.logo}' alt='${club.name}'/>` : `<div class=\"table-logo-fallback\">${(club.name||'').split(' ').map(x=>x[0]).slice(0,2).join('')}</div>`;
+      const isPromoContract = (w.source==='history_promotion') || (promotionContractHighlightClubIds.has(w.clubId) && firstWageRowByClub[w.clubId]===w);
+      let promoDisplayDate = date; if(isPromoContract && promotionClubReleaseDate[w.clubId]){ try { promoDisplayDate = (new Date(promotionClubReleaseDate[w.clubId])).toLocaleDateString('it-IT'); } catch(_){ } }
+      const isRenewRow = (w.source==='history_renew' || w.source==='renew');
+      const isJoinRow = (!isRenewRow) && (w.source==='history_join' || (w.source==='contract' && w.raw && typeof w.raw.id==='string' && /^(snapc_|histc_|opc_joinc_)/.test(w.raw.id)));
+      const laterRenew = hasLaterRenew(w.clubId, w.date);
+
+      // Duration & endSeason calculation
+      let duration = null; let endSeason = null;
+      if(isRenewRow){
+        const nc = w.raw && (w.raw.new || w.raw.newContract);
+        if(nc){
+          if(nc.contractYears!=null) duration = Number(nc.contractYears);
+          if(duration==null && nc.startSeason!=null && nc.endSeason!=null) duration = Number(nc.endSeason)-Number(nc.startSeason)+1;
+          if(nc.endSeason!=null) endSeason = nc.endSeason;
+        }
+      } else if(isJoinRow){
+        // Use only raw historical fields; if missing try to infer from matching renew.previous with same wage
+        if(w.raw){
+          if(w.raw.contractYears!=null) duration = Number(w.raw.contractYears);
+          if(duration==null && w.raw.startSeason!=null && w.raw.endSeason!=null){ duration = Number(w.raw.endSeason)-Number(w.raw.startSeason)+1; }
+          if(w.raw.endSeason!=null) endSeason = w.raw.endSeason;
+        }
+        // Fallback: per contratti da asta (snapc_), cerca nello snapshot originale
+        if((duration==null || endSeason==null) && w.raw && typeof w.raw.id==='string' && w.raw.id.startsWith('snapc_')){
+          try {
+            // ID format: snapc_divisionId::phase::year_clubId_playerId
+            const snapshots = data.meta?.auctionsConfirmed || {};
+            for(const [snapKey, snap] of Object.entries(snapshots)){
+              if(!snap || !snap.clubs) continue;
+              const clubSnap = snap.clubs[w.clubId];
+              if(!Array.isArray(clubSnap)) continue;
+              const pEntry = clubSnap.find(e=> e.playerId === targetPid);
+              if(pEntry){
+                if(pEntry.contractYears!=null && duration==null) duration = Number(pEntry.contractYears);
+                if(pEntry.endSeason!=null && endSeason==null) endSeason = pEntry.endSeason;
+                if(pEntry.startSeason!=null && pEntry.endSeason!=null && duration==null) duration = Number(pEntry.endSeason)-Number(pEntry.startSeason)+1;
+                break;
+              }
+            }
+          } catch(_){}
+        }
+        // Cerca il rinnovo successivo più vicino (stesso club) per usare il suo previous come fonte autorevole
+        let nearestLaterRenew = null; try {
+          const baseTs = w.date? Date.parse(w.date): NaN;
+          warr.forEach(rr=>{ if(!rr||!(rr.source==='history_renew'||rr.source==='renew')||rr.clubId!==w.clubId||!rr.date) return; const ts = Date.parse(rr.date); if(isNaN(baseTs)||isNaN(ts)||ts<=baseTs) return; if(!nearestLaterRenew || ts < Date.parse(nearestLaterRenew.date)) nearestLaterRenew = rr; });
+        } catch(_){ }
+        if((duration==null || endSeason==null) && nearestLaterRenew && nearestLaterRenew.raw && nearestLaterRenew.raw.previous){
+          const prev = nearestLaterRenew.raw.previous;
+          if(prev.contractYears!=null && duration==null) duration = Number(prev.contractYears);
+          if(prev.endSeason!=null && endSeason==null) endSeason = prev.endSeason;
+          if(prev.startSeason!=null && prev.endSeason!=null && duration==null) duration = Number(prev.endSeason)-Number(prev.startSeason)+1;
+          if(w.raw){ if(w.raw.contractYears==null && prev.contractYears!=null) w.raw.contractYears = prev.contractYears; if(w.raw.endSeason==null && prev.endSeason!=null) w.raw.endSeason = prev.endSeason; }
+        }
+        if((duration==null || endSeason==null)){
+          try {
+            const matchRenew = warr.find(rr=> rr && (rr.source==='history_renew'||rr.source==='renew') && rr.clubId===w.clubId && rr.raw && rr.raw.previous && rr.raw.previous.wage!=null && (rr.raw.previous.wage === (w.raw && w.raw._originalWage!=null? w.raw._originalWage : w.wage)));
+            if(matchRenew){
+              const prev = matchRenew.raw.previous;
+              if(prev.contractYears!=null && duration==null) duration = Number(prev.contractYears);
+              if(prev.endSeason!=null && endSeason==null) endSeason = prev.endSeason;
+              if(prev.startSeason!=null && prev.endSeason!=null && duration==null) duration = Number(prev.endSeason)-Number(prev.startSeason)+1;
+              if(w.raw){ if(w.raw.contractYears==null && prev.contractYears!=null) w.raw.contractYears = prev.contractYears; if(w.raw.endSeason==null && prev.endSeason!=null) w.raw.endSeason = prev.endSeason; }
+            }
+          } catch(_){ }
+        }
+        // NEVER fallback to roster if there is a later renew
+        if((duration==null || endSeason==null) && !laterRenew){
+          try { const clubObj = data.clubs.find(c=> c.id===w.clubId); const rosterEntry = clubObj && (clubObj.roster||[]).find(r=> r.playerId===targetPid); if(rosterEntry && rosterEntry.contractYears!=null && rosterEntry.endSeason!=null){ duration = duration==null? Number(rosterEntry.contractYears): duration; endSeason = endSeason==null? rosterEntry.endSeason : endSeason; } } catch(_){ }
+        }
+      } else {
+        if(w.raw){
+          if(w.raw.contractYears!=null) duration = Number(w.raw.contractYears);
+          if(duration==null && w.raw.startSeason!=null && w.raw.endSeason!=null){ duration = Number(w.raw.endSeason)-Number(w.raw.startSeason)+1; }
+          if(w.raw.endSeason!=null) endSeason = w.raw.endSeason;
+        }
+        // Fallback per contratti da asta (snapc_) senza dati nel log: cerca nello snapshot
+        if((duration==null || endSeason==null) && w.raw && typeof w.raw.id==='string' && w.raw.id.startsWith('snapc_')){
+          try {
+            const snapshots = data.meta?.auctionsConfirmed || {};
+            for(const [snapKey, snap] of Object.entries(snapshots)){
+              if(!snap || !snap.clubs) continue;
+              const clubSnap = snap.clubs[w.clubId];
+              if(!Array.isArray(clubSnap)) continue;
+              const pEntry = clubSnap.find(e=> e.playerId === targetPid);
+              if(pEntry){
+                if(pEntry.contractYears!=null && duration==null) duration = Number(pEntry.contractYears);
+                if(pEntry.endSeason!=null && endSeason==null) endSeason = pEntry.endSeason;
+                if(pEntry.startSeason!=null && pEntry.endSeason!=null && duration==null) duration = Number(pEntry.endSeason)-Number(pEntry.startSeason)+1;
+                break;
+              }
+            }
+          } catch(_){}
+        }
+        // Fallback al roster se non c'è rinnovo successivo
+        if((duration==null || endSeason==null) && !laterRenew){
+          try { const clubObj = data.clubs.find(c=> c.id===w.clubId); const rosterEntry = clubObj && (clubObj.roster||[]).find(r=> r.playerId===targetPid); if(rosterEntry && rosterEntry.contractYears!=null && rosterEntry.endSeason!=null){ duration = duration==null? Number(rosterEntry.contractYears): duration; endSeason = endSeason==null? rosterEntry.endSeason : endSeason; } } catch(_){ }
+        }
+      }
+
+      // Wage value selection
+      let wageValue;
+      if(isRenewRow){
+        const nc = w.raw && (w.raw.new || w.raw.newContract);
+        wageValue = (nc && nc.wage!=null) ? nc.wage : (w.wage!=null? w.wage : (w.raw && w.raw.wage!=null? w.raw.wage : null));
+      } else if(isJoinRow){
+        wageValue = (w.raw && w.raw._originalWage!=null) ? w.raw._originalWage : (w.raw && w.raw.wage!=null? w.raw.wage : w.wage);
+        // Se esiste un rinnovo successivo con previous.wage, usa quello come verità in caso di mismatch o dato mancante
+        try {
+          let nearestLaterRenew2 = null; const baseTs2 = w.date? Date.parse(w.date): NaN;
+          warr.forEach(rr=>{ if(!rr||!(rr.source==='history_renew'||rr.source==='renew')||rr.clubId!==w.clubId||!rr.date) return; const ts = Date.parse(rr.date); if(isNaN(baseTs2)||isNaN(ts)||ts<=baseTs2) return; if(!nearestLaterRenew2 || ts < Date.parse(nearestLaterRenew2.date)) nearestLaterRenew2 = rr; });
+          const prev = nearestLaterRenew2 && nearestLaterRenew2.raw && nearestLaterRenew2.raw.previous;
+          if(prev && prev.wage!=null){
+            if(wageValue==null || (typeof wageValue==='number' && typeof prev.wage==='number' && Math.abs(wageValue - prev.wage) > 1e-9)){
+              wageValue = prev.wage;
+            }
+          }
+        } catch(_){ }
+      } else {
+        wageValue = w.wage;
+      }
+
+      const formatSeasonLabel = (s)=>{ if(s==null) return '-'; if(typeof s==='number') return `${s}/${(''+(s+1)).slice(2)}`; return String(s); };
+      const durationLabel = (isFinite(duration) && duration>0) ? String(duration) : '-';
+      const endSeasonLabel = endSeason!=null ? formatSeasonLabel(endSeason) : '-';
+
+      // Club cell (prestito invariato)
+      let clubCellHTML = `<a href='club.html?id=${club.id}' style='display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:inherit;'><span class='table-logo'>${logoHtml}</span><span style='font-weight:600;margin-left:8px;display:inline-flex;align-items:center'>${club.name}</span></a>`;
+      try { if(w.source==='contract' && w.raw && typeof w.raw.id==='string' && w.raw.id.startsWith('histrelc_')){ clubCellHTML = `<a href='club.html?id=${club.id}' style='display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:inherit;'><span class='table-logo'>${logoHtml}</span><span style='font-weight:600;margin-left:8px;display:inline-flex;align-items:center'>${club.name}</span><span style='font-size:9px;color:var(--color-text-muted);margin-left:6px;letter-spacing:.4px'>SVINCOLO</span></a>`; } } catch(_){ }
+
+      // Prestito split wage (unchanged existing logic)
+      try {
+        if(w.source==='roster' && w.raw && (w.raw.loanFrom || w.raw.loanedTo)){
+          const isBorrowerEntry = !!w.raw.loanFrom;
+          const lender = data.clubs.find(c=> c.id === (isBorrowerEntry ? w.raw.loanFrom : club.id));
+          const borrower = data.clubs.find(c=> c.id === (isBorrowerEntry ? club.id : w.raw.loanedTo));
+          if(lender && borrower){
+            clubCellHTML = `<span style='display:inline-flex;flex-direction:column;gap:2px'>`+
+              `<span style='display:inline-flex;align-items:center;gap:6px'><img class='table-logo-img' src='${lender.logo||''}' style='width:18px;height:18px;object-fit:contain'/> <a href='club.html?id=${lender.id}' style='text-decoration:none;color:inherit;font-weight:600'>${lender.name}</a></span>`+
+              `<span style='display:inline-flex;align-items:center;gap:6px'><span style='font-size:11px;margin:0 4px'>⇄</span><img class='table-logo-img' src='${borrower.logo||''}' style='width:18px;height:18px;object-fit:contain'/> <a href='club.html?id=${borrower.id}' style='text-decoration:none;color:inherit;font-weight:600'>${borrower.name}</a></span>`+
+            `</span>`;
+          }
+          const origEntry = isBorrowerEntry ? (data.clubs.find(c=> c.id===w.raw.loanFrom)?.roster||[]).find(r=> r.playerId===targetPid && r.status==='loaned') : w.raw;
+          if(origEntry && (origEntry.wageClubA!=null && origEntry.wageClubB!=null)) wageValue = `${origEntry.wageClubA} + ${origEntry.wageClubB}`;
+        }
+      } catch(e){ console.warn('Render split prestito player page', e); }
+
+      const wRowClass = (w.source==='history_release' || (w.source==='contract' && w.raw && typeof w.raw.id==='string' && w.raw.id.startsWith('histrelc_'))) ? ' class="row-release"' : '';
+      return `<tr${wRowClass}><td style='width:140px'>${isPromoContract?promoDisplayDate:date}</td><td style='text-align:left;white-space:nowrap'>${clubCellHTML}</td><td style='width:80px'>${durationLabel}</td><td style='width:120px'>${endSeasonLabel}</td><td style='width:80px'>${wageValue!=null? wageValue : '-'}</td></tr>`;
+    }).join('');
+
+    return `<h4 style=\"margin-top:12px\">Contratti</h4><table class='data-table table-compact'><colgroup><col style='width:140px'><col><col style='width:80px'><col style='width:120px'><col style='width:80px'></colgroup><thead><tr><th>Data</th><th>Club</th><th title=\"Durata del contratto (anni)\">Durata</th><th>Scadenza</th><th title=\"Importo annuo dello stipendio\">Stipendio</th></tr></thead><tbody>${wrows}</tbody></table>`;
+  }
+
+  // assemble responsive two-column container
+  const renderCareerAndContracts = ()=>{
+    const t = buildTransferInner();
+    const w = buildWagesInner();
+    const isEmptyTransfers = (typeof t === 'string') && /Nessun trasferimento/.test(t);
+    const isEmptyContracts = (typeof w === 'string') && /Nessun contratto/.test(w);
+    if(isEmptyTransfers && isEmptyContracts){
+      eventsEl.innerHTML = `<div class='note'>Nessun dato mostrabile. Potrebbe esserci stata un'incoerenza dei flag ORIG: ricarica la pagina tra pochi secondi o controlla i dati del giocatore.</div>`;
+    } else {
+      eventsEl.innerHTML = `<div style=\"display:flex;gap:18px;flex-wrap:wrap;align-items:stretch;\"><div style='flex:1 1 360px;min-width:280px;display:flex;flex-direction:column;'>${t}</div><div style='flex:1 1 360px;min-width:280px;display:flex;flex-direction:column;'>${w}</div></div>`;
+    }
+  };
+  renderCareerAndContracts();
+  // Curiosity box renderer (extracted) so we can refresh it on selection changes
+  function renderCuriosity(){
+    try{
+      const curiosityEl = document.getElementById('curiosityBox');
+      if(!curiosityEl) return;
+      // --- Curiosity box: compute three items based ONLY on matches included by Stats
+      // Build the same windows used by Stats
+      const allMatchesFlat = Object.values(data.meta.matches||{}).filter(Boolean);
+      const canonicalTarget = window.__targetPid || targetPid;
+      const canonicalMapLocal = (data.meta && data.meta.canonicalMap) || {};
+      function deriveMatchTs(m){
+        if(!m) return NaN;
+        const fields = [m.date, m.playedAt, m.matchDate, m.ts, m.timestamp];
+        for(const f of fields){
+          if(f==null) continue;
+          if(typeof f === 'number'){ if(isFinite(f)) return f; }
+          else { const t = Date.parse(f); if(!isNaN(t)) return t; }
+        }
+        if(m.season){
+          try { const s=m.season; let y=null; if(typeof s==='number') y=s; else if(/^\d{4}$/.test(String(s))) y=Number(String(s)); else if(/^(\d{4})\//.test(String(s))) y=Number(String(s).slice(0,4));
+            if(y!=null){ const t=Date.parse(`${y}-09-01T12:00:00Z`); if(!isNaN(t)) return t; }
+          } catch(_){ }
+        }
+        return NaN;
+      }
+      function getVisibleCareerEventsForStats(){
+        let log = [];
+        try { log = getPlayerLogForGroup(data, targetPid) || []; } catch(_){ }
+        // NOTA: lose_originality escluso per evitare duplicati
+        const isTransferLike = (t)=> ['snapshot','transfer_join','loan','loan_return','redeem','leave_league','release','promotion','gain_originality'].includes(t);
+        const isAcq = (t)=> (t==='snapshot' || t==='transfer_join');
+        const isOriginalityChange = (t)=> (t==='gain_originality');
+        const isStartType = (t)=> (t==='snapshot' || t==='transfer_join' || t==='loan' || t==='loan_return' || t==='redeem' || t==='promotion' || t==='gain_originality');
+        if(Array.isArray(log) && log.length){
+          const effSel = (ev)=> {
+            if(isOriginalityChange(ev.type)) return true;
+            return (ev.pinned===true ? (ev.selected!==false) : isOrigClubForPlayerAtDate(ev.clubId, ev.date));
+          };
+          const explicitDeselectedAcqClubs = new Set();
+          try { (log||[]).forEach(ev=>{ if(!ev||!isAcq(ev.type)||ev.deleted===true) return; if(ev.pinned===true && ev.selected===false && ev.clubId) explicitDeselectedAcqClubs.add(ev.clubId); }); } catch(_){ }
+          let tmp = log.filter(ev => ev && isTransferLike(ev.type) && ev.deleted!==true && effSel(ev))
+                       .map(ev => ({ date: ev.date || null, clubId: ev.clubId || null, price: (ev.price!=null? ev.price:null), source: ev.type, raw: ev }));
+          if(explicitDeselectedAcqClubs.size){ tmp = tmp.filter(it=> !(isAcq(it.source) && explicitDeselectedAcqClubs.has(it.clubId))); }
+          try {
+            const earliestByClub = new Map();
+            tmp.forEach(it=>{ if(!it || !it.clubId || !isAcq(it.source)) return; const ts = it.date ? Date.parse(it.date) : NaN; if(isNaN(ts)) return; const cur = earliestByClub.get(it.clubId); if(!cur || ts < cur.ts || (ts===cur.ts && it.source==='snapshot' && cur.type!=='snapshot')){ earliestByClub.set(it.clubId, { ts, type: it.source }); } });
+            if(earliestByClub.size){ tmp = tmp.filter(it=>{ if(!it || !isAcq(it.source) || !it.clubId || !it.date) return true; const ts = Date.parse(it.date); if(isNaN(ts)) return true; const ref = earliestByClub.get(it.clubId); if(!ref) return true; return ts===ref.ts && it.source===ref.type; }); }
+            const seen = new Set();
+            tmp = tmp.filter(it=>{ if(!it || !it.clubId) return true; const day=(it.date||'').slice(0,10); const priceKey=(it.price==null||it.price==='')?'':String(it.price); const key=`${it.source}::${it.clubId}::${day}::${priceKey}`; if(seen.has(key)) return false; seen.add(key); return true; });
+          } catch(_){ }
+          tmp.sort((a,b)=> (a.date?Date.parse(a.date):0) - (b.date?Date.parse(b.date):0));
+          return { rows: tmp, isStartType };
+        } else {
+          const rows = (transfersArr||[]).slice().sort((a,b)=> (a.date?Date.parse(a.date):0) - (b.date?Date.parse(b.date):0));
+          return { rows, isStartType };
+        }
+      }
+      function computeCareerWindows(){
+        const { rows, isStartType } = getVisibleCareerEventsForStats();
+        const windows = [];
+        for(let i=0;i<rows.length;i++){
+          const cur = rows[i];
+          const start = cur.date ? Date.parse(cur.date) : NaN; if(isNaN(start)) continue;
+          const end = (i+1<rows.length && rows[i+1].date) ? Date.parse(rows[i+1].date) : Infinity;
+          const clubId = (isStartType(cur.source) ? cur.clubId : null);
+          if(clubId){ windows.push({ clubId, start, end }); }
+        }
+        return windows;
+      }
+      const windows = computeCareerWindows();
+      const windowsByClub = new Map();
+      windows.forEach(w=>{ const arr = windowsByClub.get(w.clubId) || []; arr.push([w.start, w.end]); windowsByClub.set(w.clubId, arr); });
+      const inAnyWindow = (clubId, ts)=>{ const ivs = windowsByClub.get(clubId); if(!ivs||!ivs.length) return false; return ivs.some(iv=> ts>=iv[0] && ts<iv[1]); };
+
+      // 1) Partita da ricordare (filtered by windows)
+      let best = null; // {match, slot, fv}
+      function slotValid(m, side, slot){
+        if(!slot) return false;
+        const clubId = side==='home'? m.homeClubId : m.awayClubId;
+        const ts = deriveMatchTs(m);
+        if(isNaN(ts) || !inAnyWindow(clubId, ts)) return false;
+        const slotCanonical = canonicalMapLocal[slot.playerId] || slot.playerId;
+        if(slotCanonical !== canonicalTarget) return false;
+        if(slot.aVoto !== true) return false;
+        return true;
+      }
+      const formatSeasonFromMatch = (mm) => {
+        if(!mm) return '-';
+        if (mm.season) {
+          try{
+            const s = mm.season;
+            if (typeof s === 'number' || (/^\d{4}$/.test(''+s))) {
+              const y = Number(s);
+              return `${y}/${(''+(y+1)).slice(2)}`;
+            }
+            return ''+s;
+          } catch(e){ return ''+mm.season; }
+        } else if (mm.date) {
+          try{
+            const d = new Date(mm.date);
+            const y = d.getFullYear();
+            const mth = d.getMonth() + 1;
+            const start = (mth >= 7) ? y : (y - 1);
+            return `${start}/${(''+(start+1)).slice(2)}`;
+          } catch(e){ return '-'; }
+        }
+        return '-';
+      };
+      allMatchesFlat.forEach(m=>{
+        ['home','away'].forEach(side=>{
+          const lu = (m.lineups && m.lineups[side]) || { starters:[], bench:[] };
+          (lu.starters||[]).concat(lu.bench||[]).forEach(slot=>{
+            if(!slotValid(m, side, slot)) return;
+            if(slot.voteTotal==null) return;
+            const fv = Number(slot.voteTotal); if(!isFinite(fv)) return;
+            if(!best || fv > best.fv){ best = { match: m, slot, fv, side }; }
+          });
+        });
+      });
+      const bonusIconsHtml = (b)=>{
+        const keys = Object.keys(b||{}).filter(k=> (b[k]||0)>0 );
+        return keys.map(k=> {
+          const path = `media/Bonus-Malus/${k === 'reteInv' ? 'ReteInviolata_Bonus.png' : (k==='gol' ? 'Gol_Bonus.png' : (k==='assist' ? 'Assist_Bonus.png' : (k==='rigParato' ? 'RigoreParato_Bonus.png' : (k==='amm' ? 'Ammonizione_Malus.png' : (k==='esp' ? 'Espulsione_Malus.png' : (k==='golSubito' ? 'GolSubito_Malus.png' : (k==='autogol' ? 'Autogol_Malus.png' : (k==='rigSbagliato' ? 'RigoreSbagliato_Malus.png' : ''))))))))}`;
+          return `<span style='display:inline-flex;align-items:center;margin-right:6px;'><img src="${path}" style='width:18px;height:18px;margin-right:4px'/>x${b[k]}</span>`;
+        }).join('');
+      };
+      const bestHtml = best ? (()=>{
+        const m = best.match; const s = best.slot;
+        const home = data.clubs.find(c=> c.id === m.homeClubId) || { name: m.homeClubId };
+        const away = data.clubs.find(c=> c.id === m.awayClubId) || { name: m.awayClubId };
+        const season = formatSeasonFromMatch(m);
+        const roundVal = m.round || m.giornata || m.matchday || m.day || '';
+        const bonusHtml = bonusIconsHtml(s.bonuses || {});
+        const mid = m.id || m.mid || m._id || null;
+        const matchLink = mid ? `match.html?mid=${encodeURIComponent(mid)}` : null;
+        const homeLogoHtml = home.logo ? `<a href='${matchLink||'#'}' ${matchLink?`title='Vai alla partita'`:''}><img src='${home.logo}' alt='${home.name}' style='width:24px;height:24px;object-fit:contain;border-radius:4px'/></a>` : `<a href='${matchLink||'#'}' ${matchLink?`title='Vai alla partita'`:''}><div style='width:24px;height:24px;border-radius:4px;background:var(--color-surface-alt);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px'>${(home.name||'').split(' ').map(w=>w[0]).slice(0,2).join('')}</div></a>`;
+        const awayLogoHtml = away.logo ? `<a href='${matchLink||'#'}' ${matchLink?`title='Vai alla partita'`:''}><img src='${away.logo}' alt='${away.name}' style='width:24px;height:24px;object-fit:contain;border-radius:4px'/></a>` : `<a href='${matchLink||'#'}' ${matchLink?`title='Vai alla partita'`:''}><div style='width:24px;height:24px;border-radius:4px;background:var(--color-surface-alt);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px'>${(away.name||'').split(' ').map(w=>w[0]).slice(0,2).join('')}</div></a>`;
+        const nameLinkAttrs = matchLink ? `href='${matchLink}' title='Vai alla partita' style='text-decoration:none;color:inherit;font-weight:700'` : `href='#' style='text-decoration:none;color:inherit;font-weight:700'`;
+        const homeNameHtml = `<a ${nameLinkAttrs}>${home.name}</a>`;
+        const awayNameHtml = `<a ${nameLinkAttrs}>${away.name}</a>`;
+        return `<div class='curio-item'><h4>Partita da ricordare</h4><div style='display:flex;gap:10px;align-items:center'><div style='display:flex;align-items:center;gap:8px'>${homeLogoHtml}<div>${homeNameHtml}</div></div><div style='font-weight:700'>–</div><div style='display:flex;align-items:center;gap:8px'>${awayLogoHtml}<div>${awayNameHtml}</div></div></div><div class='curio-muted' style='margin-top:6px;font-size:13px;'>Stagione: ${season} · Giornata ${roundVal || '-'}</div><div style='margin-top:8px;font-weight:700;font-size:16px'>FV: ${best.fv}</div><div style='margin-top:8px'>${bonusHtml}</div></div>`;
+      })() : `<div class='curio-item'><h4>Partita da ricordare</h4><div class='note'>Nessuna partita trovata.</div></div>`;
+
+      // 2) Preda preferita (filtered by windows)
+      const pointsByOpponent = {}; const bonusAggByOpponent = {};
+      allMatchesFlat.forEach(m=>{
+        ['home','away'].forEach(side=>{
+          const lu = (m.lineups && m.lineups[side]) || { starters:[], bench:[] };
+          (lu.starters||[]).concat(lu.bench||[]).forEach(slot=>{
+            if(!slotValid(m, side, slot)) return;
+            const oppClubId = (side==='home') ? m.awayClubId : m.homeClubId;
+            const fv = (slot.voteTotal!=null && !isNaN(Number(slot.voteTotal))) ? Number(slot.voteTotal) : 0;
+            pointsByOpponent[oppClubId] = (pointsByOpponent[oppClubId]||0) + fv;
+            const bonuses = slot.bonuses || {};
+            bonusAggByOpponent[oppClubId] = bonusAggByOpponent[oppClubId] || {};
+            Object.keys(bonuses||{}).forEach(k=>{ const v = Number(bonuses[k])||0; if(v>0) bonusAggByOpponent[oppClubId][k] = (bonusAggByOpponent[oppClubId][k]||0) + v; });
+          });
+        });
+      });
+      let favOpp = null; Object.keys(pointsByOpponent).forEach(k=>{ if(!favOpp || pointsByOpponent[k] > favOpp.points) favOpp = { id:k, points: pointsByOpponent[k] }; });
+      const favHtml = favOpp ? (()=>{ 
+        const club = data.clubs.find(c=> c.id === favOpp.id) || { id:favOpp.id, name:favOpp.id };
+        const logoInner = club.logo ? `<img src='${club.logo}' style='width:36px;height:36px;object-fit:contain;border-radius:6px'/>` : `<div style='width:36px;height:36px;border-radius:6px;background:var(--color-surface-alt);display:flex;align-items:center;justify-content:center;font-weight:700'>${(club.name||'').split(' ').map(w=>w[0]).slice(0,2).join('')}</div>`;
+        const clubHref = club.id ? `club.html?id=${encodeURIComponent(club.id)}` : '#';
+        const logo = `<a href='${clubHref}' title='Vai al club' style='display:inline-block'>${logoInner}</a>`;
+        const nameLink = `<a href='${clubHref}' title='Vai al club' style='text-decoration:none;color:inherit;font-weight:700'>${club.name}</a>`;
+        const agg = bonusAggByOpponent[favOpp.id] || {};
+        const bonusKeysOrdered = Object.keys(agg).filter(k=> agg[k]>0);
+        const bonusIconsHtml2 = bonusKeysOrdered.map(k=>{
+          const count = agg[k];
+          const path = `media/Bonus-Malus/${k === 'reteInv' ? 'ReteInviolata_Bonus.png' : (k==='gol' ? 'Gol_Bonus.png' : (k==='assist' ? 'Assist_Bonus.png' : (k==='rigParato' ? 'RigoreParato_Bonus.png' : (k==='amm' ? 'Ammonizione_Malus.png' : (k==='esp' ? 'Espulsione_Malus.png' : (k==='golSubito' ? 'GolSubito_Malus.png' : (k==='autogol' ? 'Autogol_Malus.png' : (k==='rigSbagliato' ? 'RigoreSbagliato_Malus.png' : ''))))))))}`;
+          return `<span style='display:inline-flex;align-items:center;margin-right:8px'><img src="${path}" style='width:18px;height:18px;margin-right:6px' alt='${k}'/>${count>1?`<sup style="font-size:11px;margin-left:2px">${count}×</sup>`:''}</span>`;
+        }).join('');
+        return `<div class='curio-item'><h4>Preda preferita</h4><div style='display:flex;gap:10px;align-items:center'>${logo}<div>${nameLink}</div></div><div class='curio-muted' style='margin-top:8px;'>Punti complessivi: <strong style="color:#ffffff">${Math.round(favOpp.points*100)/100}</strong></div><div style='margin-top:8px'>${bonusIconsHtml2}</div></div>`; 
+      })() : `<div class='curio-item'><h4>Preda preferita</h4><div class='note'>Nessuna</div></div>`;
+
+      // 3) Trasferimenti: somma dei prezzi delle righe che compaiono effettivamente in Carriera
+      let totalTransfers = 0;
+      try {
+        let log = [];
+        try { log = getPlayerLogForGroup(data, targetPid) || []; } catch(_){ }
+        if(Array.isArray(log) && log.length){
+          // NOTA: lose_originality escluso per evitare duplicati
+          const isTransferLike = (t)=> ['snapshot','transfer_join','loan','loan_return','redeem','leave_league','release','promotion','gain_originality'].includes(t);
+          const isAcq = (t)=> (t==='snapshot' || t==='transfer_join');
+          const isOriginalityChange = (t)=> (t==='gain_originality');
+          const effSel = (ev)=> {
+            if(isOriginalityChange(ev.type)) return true;
+            return (ev.pinned===true ? (ev.selected!==false) : isOrigClubForPlayerAtDate(ev.clubId, ev.date));
+          };
+          const explicitDeselectedAcqClubs = new Set();
+          try { (log||[]).forEach(ev=>{ if(!ev||!isAcq(ev.type)||ev.deleted===true) return; if(ev.pinned===true && ev.selected===false && ev.clubId) explicitDeselectedAcqClubs.add(ev.clubId); }); } catch(_){ }
+          let tmp = log.filter(ev => ev && isTransferLike(ev.type) && ev.deleted!==true && effSel(ev))
+                       .map(ev => ({ date: ev.date || null, clubId: ev.clubId || null, price: (ev.price!=null? ev.price:null), source: ev.type, raw: ev }));
+          if(explicitDeselectedAcqClubs.size){ tmp = tmp.filter(it=> !(isAcq(it.source) && explicitDeselectedAcqClubs.has(it.clubId))); }
+          try {
+            const earliestByClub = new Map();
+            tmp.forEach(it=>{ if(!it || !it.clubId || !isAcq(it.source)) return; const ts = it.date ? Date.parse(it.date) : NaN; if(isNaN(ts)) return; const cur = earliestByClub.get(it.clubId); if(!cur || ts < cur.ts || (ts===cur.ts && it.source==='snapshot' && cur.type!=='snapshot')){ earliestByClub.set(it.clubId, { ts, type: it.source }); } });
+            if(earliestByClub.size){ tmp = tmp.filter(it=>{ if(!it || !isAcq(it.source) || !it.clubId || !it.date) return true; const ts = Date.parse(it.date); if(isNaN(ts)) return true; const ref = earliestByClub.get(it.clubId); if(!ref) return true; return ts===ref.ts && it.source===ref.type; }); }
+            const seen = new Set();
+            tmp = tmp.filter(it=>{ if(!it || !it.clubId) return true; const day=(it.date||'').slice(0,10); const priceKey=(it.price==null||it.price==='')?'':String(it.price); const key=`${it.source}::${it.clubId}::${day}::${priceKey}`; if(seen.has(key)) return false; seen.add(key); return true; });
+          } catch(_){ }
+          totalTransfers = tmp.reduce((s,t)=> s + (Number(t.price)||0), 0);
+        } else {
+          // Fallback: usa transfersArr (già prefiltrato in alto per coerenza)
+          totalTransfers = (transfersArr||[]).reduce((s,t)=> s + (Number(t.price)||0), 0);
+        }
+      } catch(_){ totalTransfers = 0; }
+      const transHtml = `<div class='curio-item'><h4>Trasferimenti</h4><div style='font-weight:700;font-size:18px'>${totalTransfers}</div><div class='curio-muted' style='margin-top:6px;'>Somma delle cifre spese nelle aste e nel mercato</div></div>`;
+
+      curiosityEl.innerHTML = `<div style='padding:12px;'><div class='curio-wrap'>${bestHtml}${favHtml}${transHtml}</div></div>`;
+    } catch(e){ console.warn('Errore rendering curiosity box', e); }
+  }
+  // Initial curiosity render
+  renderCuriosity();
+  try{
+    window.addEventListener('bbslEventLogChanged', async ()=>{
+      // reload data from storage to reflect latest state
+      try { data = await initData(); } catch(_){ }
+      renderCareerAndContracts();
+      renderCuriosity();
+      renderPlayerStats();
+    });
+  }catch(_){ }
+
+  // --- Statistics aggregation based on visible Carriera windows ---
+  const renderPlayerStats = ()=>{
+    try {
+      const statGrid = document.getElementById('playerStatGrid');
+      const statsEl = document.getElementById('playerStats');
+      const compBreakEl = document.getElementById('playerCompBreakdown');
+      const seasonBreakEl = document.getElementById('playerSeasonBreakdown');
+      const statNotesEl = document.getElementById('playerStatNotes');
+      const btnShowMatches = document.getElementById('btnShowCountedMatches');
+      const allMatches = Object.values(data.meta.matches||{}).filter(m=>m);
+      // Hide debug button unless ?debug=1
+      try { if(btnShowMatches && new URLSearchParams(location.search).get('debug') !== '1') btnShowMatches.remove(); } catch(_){ }
+
+      // Helper: parse match timestamp
+      function deriveMatchTs(m){
+        if(!m) return NaN;
+        const fields = [m.date, m.playedAt, m.matchDate, m.ts, m.timestamp];
+        for(const f of fields){
+          if(f==null) continue;
+          if(typeof f === 'number'){ if(isFinite(f)) return f; }
+          else { const t = Date.parse(f); if(!isNaN(t)) return t; }
+        }
+        if(m.season){
+          try {
+            const s = m.season; let y=null;
+            if(typeof s==='number') y=s; else if(/^\d{4}$/.test(String(s))) y=Number(String(s)); else if(/^(\d{4})\//.test(String(s))) y=Number(String(s).slice(0,4));
+            if(y!=null){ const t=Date.parse(`${y}-09-01T12:00:00Z`); if(!isNaN(t)) return t; }
+          } catch(_){ }
+        }
+        return NaN;
+      }      // Build list of visible career events (same selection/collapse rules as Carriera)
+      function getVisibleCareerEventsForStats(){
+        let log = [];
+        try { log = getPlayerLogForGroup(data, targetPid) || []; } catch(_){ }
+          // DEBUG: mostra tutti gli eventi nel log del player
+        console.log('[stats] Full player log for', targetPid, ':', log.length, 'events');
+        console.log('[stats] Player log details:', log.map(ev => ({
+          type: ev.type,
+          clubId: ev.clubId,
+          date: ev.date,
+          pinned: ev.pinned,
+          selected: ev.selected,
+          source: ev.source,
+          id: ev.id
+        })));
+        const origEvents = log.filter(ev => ev.type === 'gain_originality' || ev.type === 'lose_originality');
+        console.log('[stats] Originality events in log:', origEvents);
+        
+        // NOTA: lose_originality escluso per evitare duplicati
+        const isTransferLike = (t)=> ['snapshot','transfer_join','loan','loan_return','redeem','leave_league','release','promotion','gain_originality'].includes(t);
+        const isAcq = (t)=> (t==='snapshot' || t==='transfer_join');
+        const isOriginalityChange = (t)=> (t==='gain_originality');
+        const isStartType = (t)=> (t==='snapshot' || t==='transfer_join' || t==='loan' || t==='loan_return' || t==='redeem' || t==='promotion' || t==='gain_originality');
+        if(Array.isArray(log) && log.length){
+          const effSel = (ev)=> {
+            // Eventi di cambio originalità sono sempre visibili
+            if(isOriginalityChange(ev.type)) return true;
+            return (ev.pinned===true ? (ev.selected!==false) : isOrigClubForPlayerAtDate(ev.clubId, ev.date));
+          };
+          const explicitDeselectedAcqClubs = new Set();
+          try { (log||[]).forEach(ev=>{ if(!ev||!isAcq(ev.type)||ev.deleted===true) return; if(ev.pinned===true && ev.selected===false && ev.clubId) explicitDeselectedAcqClubs.add(ev.clubId); }); } catch(_){ }
+          let tmp = log.filter(ev => ev && isTransferLike(ev.type) && ev.deleted!==true && effSel(ev))
+                       .map(ev => ({ date: ev.date || null, clubId: ev.clubId || null, price: (ev.price!=null? ev.price:null), source: ev.type, raw: ev }));
+          if(explicitDeselectedAcqClubs.size){ tmp = tmp.filter(it=> !(isAcq(it.source) && explicitDeselectedAcqClubs.has(it.clubId))); }
+          try {
+            const earliestByClub = new Map();
+            tmp.forEach(it=>{ if(!it || !it.clubId || !isAcq(it.source)) return; const ts = it.date ? Date.parse(it.date) : NaN; if(isNaN(ts)) return; const cur = earliestByClub.get(it.clubId); if(!cur || ts < cur.ts || (ts===cur.ts && it.source==='snapshot' && cur.type!=='snapshot')){ earliestByClub.set(it.clubId, { ts, type: it.source }); } });
+            if(earliestByClub.size){ tmp = tmp.filter(it=>{ if(!it || !isAcq(it.source) || !it.clubId || !it.date) return true; const ts = Date.parse(it.date); if(isNaN(ts)) return true; const ref = earliestByClub.get(it.clubId); if(!ref) return true; return ts===ref.ts && it.source===ref.type; }); }
+            const seen = new Set();
+            tmp = tmp.filter(it=>{ if(!it || !it.clubId) return true; const day=(it.date||'').slice(0,10); const priceKey=(it.price==null||it.price==='')?'':String(it.price); const key=`${it.source}::${it.clubId}::${day}::${priceKey}`; if(seen.has(key)) return false; seen.add(key); return true; });
+          } catch(_){ }
+          // sort ascending for window construction
+          tmp.sort((a,b)=> (a.date?Date.parse(a.date):0) - (b.date?Date.parse(b.date):0));
+          return { rows: tmp, isStartType };
+        } else {
+          // fallback from prebuilt transfersArr
+          const rows = (transfersArr||[]).slice().sort((a,b)=> (a.date?Date.parse(a.date):0) - (b.date?Date.parse(b.date):0));
+          return { rows, isStartType };
+        }
+      }      function computeCareerWindows(){
+        const { rows, isStartType } = getVisibleCareerEventsForStats();
+        // DEBUG: log delle righe usate per costruire le finestre statistiche
+        console.log('[stats] getVisibleCareerEventsForStats rows:', JSON.stringify(rows.map(r => ({
+          source: r.source,
+          clubId: r.clubId,
+          date: r.date,
+          isStart: isStartType(r.source)
+        })), null, 2));
+        const windows = [];
+        for(let i=0;i<rows.length;i++){
+          const cur = rows[i];
+          const start = cur.date ? Date.parse(cur.date) : NaN; if(isNaN(start)) continue;
+          const end = (i+1<rows.length && rows[i+1].date) ? Date.parse(rows[i+1].date) : Infinity;
+          const clubId = (isStartType(cur.source) ? cur.clubId : null);
+          if(clubId){ windows.push({ clubId, start, end }); }
+        }
+        return windows;
+      }      const windows = computeCareerWindows();
+      // DEBUG: log delle finestre calcolate per le statistiche
+      console.log('[stats] computeCareerWindows result:', JSON.stringify(windows.map(w => ({
+        clubId: w.clubId,
+        start: w.start ? new Date(w.start).toISOString() : null,
+        end: w.end === Infinity ? 'Infinity' : (w.end ? new Date(w.end).toISOString() : null)
+      })), null, 2));
+      const windowsByClub = new Map();
+      windows.forEach(w=>{ const arr = windowsByClub.get(w.clubId) || []; arr.push([w.start, w.end]); windowsByClub.set(w.clubId, arr); });
+      // Helper: find ORIGINAL version id for this player's name-group (prefer roster entries marked original)
+      // IMPORTANTE: Le statistiche devono mostrare SOLO i dati della versione ORIGINALE, non del doppione.
+      function findOriginalVersionId(pid){
+        try{
+          // Prima controlla se questo pid È un DUP che punta a un ORIG tramite canonicalMap
+          if(data.meta && data.meta.canonicalMap && data.meta.canonicalMap[pid]){
+            return data.meta.canonicalMap[pid];
+          }
+          // Se non è in canonicalMap come chiave, potrebbe essere già un ORIG.
+          // Verifica se questo pid è il target di qualche mapping (= è un ORIG)
+          if(data.meta && data.meta.canonicalMap){
+            const isOrig = Object.values(data.meta.canonicalMap).includes(pid);
+            if(isOrig) return pid; // Questo player È l'originale
+          }
+          // Fallback: cerca roster entry con original=true per lo stesso nome
+          const p = (data.players||[]).find(x=> x.id===pid);
+          const norm = p && p.name ? p.name.trim().toLowerCase() : null;
+          if(!norm) return pid; // Se non troviamo info sul nome, assume sia l'originale
+          // Cerca in tutti i roster se esiste un entry original=true con lo stesso nome
+          for(const c of (data.clubs||[])){
+            for(const r of (c.roster||[])){
+              if(!r) continue;
+              if(r.original){
+                const pp = (data.players||[]).find(pl=> pl.id===r.playerId);
+                if(pp && pp.name && pp.name.trim().toLowerCase() === norm) return r.playerId;
+              }
+            }
+          }
+          // Se non troviamo un ORIG esplicito, verifica se questo player stesso è marcato original
+          for(const c of (data.clubs||[])){
+            for(const r of (c.roster||[])){
+              if(!r) continue;
+              if(r.playerId === pid && r.original) return pid;
+            }
+          }
+          // Ultimo fallback: se nessun ORIG trovato per questo nome, assume che pid sia standalone
+          // (giocatore mai duplicato, quindi è de facto l'originale)
+          return pid;
+        }catch(_){ }
+        return pid; // Fallback sicuro: ritorna l'id corrente
+      }
+      const originalVersionId = findOriginalVersionId(targetPid);
+      console.log('[stats] targetPid:', targetPid, 'originalVersionId:', originalVersionId);
+
+      if(!allMatches.length){ statsEl.innerHTML = '<div class="note">Nessuna statistica disponibile (nessuna partita registrata).</div>'; return; }
+
+      // bonus keys to track
+      const BONUS_KEYS = ['gol','assist','reteInv','rigParato','amm','esp','golSubito','autogol','rigSbagliato'];
+      const totals = { appearances:0, played:0, goals:0, assists:0, points:0, mvSum:0, mfvSum:0, mvCount:0, mfvCount:0 };
+      BONUS_KEYS.forEach(k => totals[k] = 0);
+      const byComp = {}; const bySeason = {}; const byClub = {};      let debugMatchStats = { processed: 0, windowFiltered: 0, playerFiltered: 0 };
+      function inAnyWindow(clubId, ts){ const ivs = windowsByClub.get(clubId); if(!ivs||!ivs.length) return false; return ivs.some(iv=> ts >= iv[0] && ts < iv[1]); }
+
+      allMatches.forEach(m=>{
+        const ts = deriveMatchTs(m); if(isNaN(ts)) return;
+        [['home', m.homeClubId], ['away', m.awayClubId]].forEach(([side, clubId])=>{
+          const inWindow = inAnyWindow(clubId, ts);
+          if(!inWindow) { debugMatchStats.windowFiltered++; return; }
+          const lu = (m.lineups && m.lineups[side]) || { starters:[], bench:[] };
+          const process = (slot)=>{
+            if(!slot) return;
+            // On player pages we must show ONLY stats of the ORIGINAL version for the player name-group.
+            // IMPORTANTE: Le statistiche sono SOLO quelle dell'ORIG - i doppioni hanno statistiche separate.
+            // Richiediamo match esatto con originalVersionId (che è sempre l'ID dell'ORIG).
+            if(slot.playerId !== originalVersionId) {
+              // Debug: log quando il player è nel lineup ma viene filtrato
+              if(slot.playerId === targetPid) {
+                console.log('[stats] Player filtrato per ID mismatch:', {
+                  matchId: m.id, clubId, side, date: m.date,
+                  slotPlayerId: slot.playerId, originalVersionId, targetPid
+                });
+              }
+              debugMatchStats.playerFiltered++;
+              return;
+            }
+            debugMatchStats.processed++;
+            const b = slot.bonuses || {};
+            if(slot.aVoto===true) totals.appearances++;
+            const g = Number(b.gol||0); const a = Number(b.assist||0);
+            totals.goals += g; totals.assists += a;
+            BONUS_KEYS.forEach(k=>{ const v = Number(b[k]||0); totals[k] = (totals[k]||0) + (isFinite(v)? v: 0); });
+            const hasValidRaw = slot.voteRaw!=null && slot.aVoto===true && (''+slot.voteRaw).toUpperCase()!=='SV';
+            const hasValidTotal = slot.voteTotal!=null && slot.aVoto===true && (''+slot.voteTotal).toUpperCase()!=='SV';
+            if(hasValidRaw){ const vr=Number(slot.voteRaw); if(isFinite(vr)){ totals.mvSum+=vr; totals.mvCount++; } }
+            if(hasValidTotal){ const vt=Number(slot.voteTotal); if(isFinite(vt)){ totals.points+=vt; totals.mfvSum+=vt; totals.mfvCount++; } }
+            const compId = m.compId || 'unknown';
+            byComp[compId] = byComp[compId] || { appearances:0, played:0, goals:0, assists:0, points:0 };
+            BONUS_KEYS.forEach(k=> { if(typeof byComp[compId][k] === 'undefined') byComp[compId][k] = 0; });
+            if(slot.aVoto===true) byComp[compId].appearances++;
+            if(hasValidRaw){ byComp[compId].mvSum = (byComp[compId].mvSum||0) + Number(slot.voteRaw); byComp[compId].mvCount = (byComp[compId].mvCount||0) + 1; }
+            if(hasValidTotal){ byComp[compId].mfvSum = (byComp[compId].mfvSum||0) + Number(slot.voteTotal); byComp[compId].mfvCount = (byComp[compId].mfvCount||0) + 1; byComp[compId].points = (byComp[compId].points||0) + Number(slot.voteTotal); byComp[compId].played++; }
+            byComp[compId].goals += g; byComp[compId].assists += a;
+            BONUS_KEYS.forEach(k=> { byComp[compId][k] = (byComp[compId][k]||0) + Number(b[k]||0); });
+
+            // === STATISTICHE PER STAGIONE ===
+            // Determina la stagione dalla data della partita (es. "2024-25" o "2025-26")
+            const matchDate = m.date ? new Date(m.date) : new Date(ts);
+            const matchYear = matchDate.getFullYear();
+            const matchMonth = matchDate.getMonth(); // 0-11
+            // La stagione inizia ad agosto: se siamo da gennaio a luglio, siamo nella stagione dell'anno precedente
+            const seasonStartYear = matchMonth >= 7 ? matchYear : matchYear - 1; // Agosto (7) = nuova stagione
+            const seasonKey = `${seasonStartYear}-${String(seasonStartYear + 1).slice(2)}`;
+            
+            bySeason[seasonKey] = bySeason[seasonKey] || { appearances:0, played:0, goals:0, assists:0, points:0, mvSum:0, mfvSum:0, mvCount:0, mfvCount:0 };
+            BONUS_KEYS.forEach(k=> { if(typeof bySeason[seasonKey][k] === 'undefined') bySeason[seasonKey][k] = 0; });
+            if(slot.aVoto===true) bySeason[seasonKey].appearances++;
+            if(hasValidRaw){ bySeason[seasonKey].mvSum += Number(slot.voteRaw); bySeason[seasonKey].mvCount++; }
+            if(hasValidTotal){ bySeason[seasonKey].mfvSum += Number(slot.voteTotal); bySeason[seasonKey].mfvCount++; bySeason[seasonKey].points += Number(slot.voteTotal); bySeason[seasonKey].played++; }
+            bySeason[seasonKey].goals += g; bySeason[seasonKey].assists += a;
+            BONUS_KEYS.forEach(k=> { bySeason[seasonKey][k] = (bySeason[seasonKey][k]||0) + Number(b[k]||0); });
+
+            // === STATISTICHE PER CLUB ===
+            byClub[clubId] = byClub[clubId] || { appearances:0, played:0, goals:0, assists:0, points:0, mvSum:0, mfvSum:0, mvCount:0, mfvCount:0 };
+            BONUS_KEYS.forEach(k=> { if(typeof byClub[clubId][k] === 'undefined') byClub[clubId][k] = 0; });
+            if(slot.aVoto===true) byClub[clubId].appearances++;
+            if(hasValidRaw){ byClub[clubId].mvSum += Number(slot.voteRaw); byClub[clubId].mvCount++; }
+            if(hasValidTotal){ byClub[clubId].mfvSum += Number(slot.voteTotal); byClub[clubId].mfvCount++; byClub[clubId].points += Number(slot.voteTotal); byClub[clubId].played++; }
+            byClub[clubId].goals += g; byClub[clubId].assists += a;
+            BONUS_KEYS.forEach(k=> { byClub[clubId][k] = (byClub[clubId][k]||0) + Number(b[k]||0); });
+          };
+          // Process both starters and bench
+          ( (lu.starters||[]).concat(lu.bench||[]) ).forEach(process);
+        });
+      });
+
+      // After scanning all matches, finalize aggregates
+      Object.values(byComp).forEach(o=> { o.points = Math.round((o.points||0)*100)/100; o.mv = (o.mvCount&&o.mvCount>0)? Math.round((o.mvSum||0)/o.mvCount*100)/100 : null; o.mfv = (o.mfvCount&&o.mfvCount>0)? Math.round((o.mfvSum||0)/o.mfvCount*100)/100 : null; });
+      Object.values(bySeason).forEach(o=> { o.points = Math.round((o.points||0)*100)/100; o.mv = (o.mvCount&&o.mvCount>0)? Math.round((o.mvSum||0)/o.mvCount*100)/100 : null; o.mfv = (o.mfvCount&&o.mfvCount>0)? Math.round((o.mfvSum||0)/o.mfvCount*100)/100 : null; });
+
+      // Finalize totals: compute mv/mfv averages
+      totals.points = Math.round((totals.points||0)*100)/100;
+      totals.mv = (totals.mvCount && totals.mvCount > 0) ? Math.round((totals.mvSum||0) / totals.mvCount * 100) / 100 : null;
+      totals.mfv = (totals.mfvCount && totals.mfvCount > 0) ? Math.round((totals.mfvSum||0) / totals.mfvCount * 100) / 100 : null;
+
+      // Finalize per-club aggregates: compute mv/mfv, points rounding and expose goals/assists aliases
+      Object.values(byClub).forEach(o=>{
+        o.points = Math.round((o.points||0)*100)/100;
+        o.mv = (o.mvCount&&o.mvCount>0)? Math.round((o.mvSum||0)/o.mvCount*100)/100 : null;
+        o.mfv = (o.mfvCount&&o.mfvCount>0)? Math.round((o.mfvSum||0)/o.mfvCount*100)/100 : null;
+        // ensure bonus keys exist
+        (BONUS_KEYS||[]).forEach(k=> { if(typeof o[k] === 'undefined') o[k] = 0; });
+        // expose English aliases used in some templates
+        try { o.goals = Number(o.gol || o.goals || 0); } catch(_){ o.goals = 0; }
+        try { o.assists = Number(o.assist || o.assists || 0); } catch(_){ o.assists = 0; }
+      });
+
+      // render stat cards
+      const card = (title, val, note='') => `<div class='stat-card'><h3>${title}</h3><div class='value'>${val}</div>${note? `<div class='delta'>${note}</div>`:''}</div>`;
+      statGrid.innerHTML = '';
+      statGrid.insertAdjacentHTML('beforeend', card('Presenze', totals.appearances||0));
+      const primaryRole = (player.roles||[])[0] || '';
+      const isKeeper = primaryRole === 'POR' || (player.position && player.position === 'POR');
+      if(isKeeper){ statGrid.insertAdjacentHTML('beforeend', card('Reti inviolate', totals.reteInv||0)); statGrid.insertAdjacentHTML('beforeend', card('Rigori parati', totals.rigParato||0)); }
+      else { statGrid.insertAdjacentHTML('beforeend', card('Gol', totals.goals||0)); statGrid.insertAdjacentHTML('beforeend', card('Assist', totals.assists||0)); }
+      statGrid.insertAdjacentHTML('beforeend', card('Punti totali', totals.points||0));
+      statGrid.insertAdjacentHTML('beforeend', card('Media voto (MV)', totals.mv!=null? totals.mv : '-'));
+      statGrid.insertAdjacentHTML('beforeend', card('Media Fantavoto (MFV)', totals.mfv!=null? totals.mfv : '-'));      // Notes: list windows
+      try {
+        const parts = windows.map(w=>{ const clubObj = data.clubs.find(c=> c.id===w.clubId) || { name: w.clubId }; const from = (new Date(w.start)).toLocaleDateString('it-IT'); const to = (w.end===Infinity)? 'oggi' : (new Date(w.end)).toLocaleDateString('it-IT'); return `${clubObj.name}: dal ${from} al ${to}`; });
+        // Nota importante: le statistiche sono SOLO dell'ORIG
+        const origNote = `<span style="display:inline-flex;align-items:center;gap:4px;background:rgba(34,197,94,0.15);color:#166534;padding:2px 8px;border-radius:6px;font-weight:600;font-size:11px;margin-right:8px;">ORIG</span>Statistiche della versione <strong>originale</strong> del giocatore`;
+        statNotesEl.innerHTML = origNote + (parts.length ? ` · Finestre carriera: ${parts.join(' · ')}` : '');
+      } catch(_){ statNotesEl.innerHTML=''; }
+
+      // Competition breakdown
+      const bonusHeaderHtml = (key)=>{
+        const svgPath = `media/Bonus-Malus/${key === 'reteInv' ? 'ReteInviolata_Bonus.png' : (key==='gol' ? 'Gol_Bonus.png' : (key==='assist' ? 'Assist_Bonus.png' : (key==='rigParato' ? 'RigoreParato_Bonus.png' : (key==='amm' ? 'Ammonizione_Malus.png' : (key==='esp' ? 'Espulsione_Malus.png' : (key==='golSubito' ? 'GolSubito_Malus.png' : (key==='autogol' ? 'Autogol_Malus.png' : (key==='rigSbagliato' ? 'RigoreSbagliato_Malus.png' : ''))))))))}`;
+        return `<th class='bonus-col' title='${key}' style='width:36px;text-align:center;'><img src="${svgPath}" alt="${key}" style="width:20px;height:20px;object-fit:contain;"/></th>`;
+      };
+
+      const compRows = Object.keys(byComp).map(cid=>{
+        const c = byComp[cid];
+        let cname = cid;
+        // Prefer meta.competitions (friendly names), then main competitions array, then divisions
+        if (data.meta && data.meta.competitions && data.meta.competitions[cid] && data.meta.competitions[cid].name) cname = data.meta.competitions[cid].name;
+        if (cname === cid && Array.isArray(data.competitions)){ const rec = data.competitions.find(x=> x.id === cid); if (rec && rec.name) cname = rec.name; }
+        if (cname === cid && Array.isArray(data.divisions)){ const drec = data.divisions.find(x=> x.id === cid); if (drec && drec.name) cname = drec.name; }
+        let compLogo = '';
+        if (data.meta && data.meta.competitions && data.meta.competitions[cid] && data.meta.competitions[cid].logo) compLogo = data.meta.competitions[cid].logo;
+        if(!compLogo && Array.isArray(data.competitions)){ const rec = data.competitions.find(x=> x.id === cid); if(rec && rec.logo) compLogo = rec.logo; }
+        const compLink = `competition.html?id=${encodeURIComponent(cid)}`;
+        const logoNameCell = compLogo ? `<td style='text-align:left'><a href='${compLink}' style='display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:inherit;' title='Vai alla competizione ${cname}'><span class='table-logo' style='margin-right:8px;vertical-align:middle;display:inline-block'><img class='table-logo-img' src='${compLogo}' alt='${cname}'/></span><span style='vertical-align:middle;font-weight:600'>${cname}</span></a></td>` : `<td style='text-align:left'><a href='${compLink}' style='display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:inherit;' title='Vai alla competizione ${cname}'><span class='table-logo' style='margin-right:8px;vertical-align:middle;display:inline-block'><div class='table-logo-fallback'>${(cname||'').split(' ').map(w=>w[0]).slice(0,2).join('')}</div></span><span style='vertical-align:middle;font-weight:600'>${cname}</span></a></td>`;
+        const bonusCells = BONUS_KEYS.map(k=> `<td style='text-align:center'>${(c[k]||0)}</td>`).join('');
+        return `<tr>${logoNameCell}<td>${c.appearances||0}</td><td>${c.mv!=null? c.mv : '-'}</td><td>${c.mfv!=null? c.mfv : '-'}</td><td>${c.points||0}</td>${bonusCells}</tr>`;
+      }).join('');
+      const bonusHeaders = BONUS_KEYS.map(k=> bonusHeaderHtml(k)).join('');
+      const compEmpty = `<tr><td colspan="${5 + BONUS_KEYS.length}">Nessuna</td></tr>`;
+      compBreakEl.innerHTML = `<h4>Statistiche per competizione</h4><table class='data-table table-compact'><thead><tr><th>Competizione</th><th>Pres.</th><th>MV</th><th>MFV</th><th>Punti</th>${bonusHeaders}</tr></thead><tbody>${compRows||compEmpty}</tbody></table>`;
+
+      // Season breakdown
+      const seasonRows = Object.keys(bySeason).sort().map(skey=>{
+        const s = bySeason[skey];
+        const bonusCells = BONUS_KEYS.map(k=> `<td style='text-align:center'>${(s[k]||0)}</td>`).join('');
+        const calIcon = `<span class='table-logo' style='margin-right:8px;vertical-align:middle;display:inline-block'>
+            <svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true' focusable='false'>
+              <rect x='3' y='4' width='18' height='18' rx='2' ry='2'></rect>
+              <line x1='16' y1='2' x2='16' y1='6'></line>
+              <line x1='8' y1='2' x2='8' y1='6'></line>
+              <line x1='3' y1='10' x2='21' y1='10'></line>
+            </svg>
+          </span>`;
+        const seasonCell = `<td style='text-align:left'><span style='display:inline-flex;align-items:center;gap:8px;'>${calIcon}<span style='vertical-align:middle'>${skey}</span></span></td>`;
+        return `<tr>${seasonCell}<td>${s.appearances||0}</td><td>${s.mv!=null? s.mv : '-'}</td><td>${s.mfv!=null? s.mfv : '-'}</td><td>${s.points||0}</td>${bonusCells}</tr>`;
+      }).join('');
+      const bonusHeaders2 = BONUS_KEYS.map(k=> bonusHeaderHtml(k)).join('');
+      const seasonEmpty = `<tr><td colspan="${5 + BONUS_KEYS.length}">Nessuna</td></tr>`;
+      seasonBreakEl.innerHTML = `<h4>Statistiche per stagione</h4><table class='data-table table-compact'><thead><tr><th>Stagione</th><th>Pres.</th><th>MV</th><th>MFV</th><th>Punti</th>${bonusHeaders2}</tr></thead><tbody>${seasonRows||seasonEmpty}</tbody></table>`;
+
+      // Per-club breakdown
+      try {
+        const clubBreakEl = document.getElementById('playerClubBreakdown');
+        if(clubBreakEl){
+          const rows = Object.keys(byClub).map(cid=>{
+            const c = byClub[cid];
+            const clubObj = (data.clubs||[]).find(cl=>cl.id===cid) || { id: cid, name: cid };
+            // Format MV/MFV with up to 2 decimals but without trailing zero (e.g., 7.50 -> 7.5)
+            const mvNum = c.mvCount ? (c.mvSum/c.mvCount) : null;
+            const mfvNum = c.mfvCount ? (c.mfvSum/c.mfvCount) : null;
+            const mv = (mvNum==null) ? '-' : (Number(mvNum.toFixed(2)).toString());
+            const mfv = (mfvNum==null) ? '-' : (Number(mfvNum.toFixed(2)).toString());
+            const bonusCells = BONUS_KEYS.map(k=> `<td style='text-align:center'>${c[k]||0}</td>`).join('');
+            // Club logo + name cell with link
+            const clubLink = `club.html?id=${encodeURIComponent(clubObj.id)}`;
+            const logoNameCell = clubObj.logo
+              ? `<td style='text-align:left'><a href='${clubLink}' style='display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:inherit;' title='Vai alla squadra ${clubObj.name}'><span class='table-logo' style='margin-right:8px;vertical-align:middle;display:inline-block'><img class='table-logo-img' src='${clubObj.logo}' alt='${clubObj.name}'/></span><span style='vertical-align:middle;font-weight:600'>${clubObj.name}</span></a></td>`
+              : `<td style='text-align:left'><a href='${clubLink}' style='display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:inherit;' title='Vai alla squadra ${clubObj.name}'><span class='table-logo' style='margin-right:8px;vertical-align:middle;display:inline-block'><div class='table-logo-fallback'>${(clubObj.name||'').split(' ').map(w=>w&&w[0]).filter(Boolean).slice(0,2).join('')}</div></span><span style='vertical-align:middle;font-weight:600'>${clubObj.name}</span></a></td>`;
+            return `<tr>${logoNameCell}<td>${c.appearances||0}</td><td>${mv}</td><td>${mfv}</td><td>${c.points? Math.round(c.points*100)/100:0}</td>${bonusCells}</tr>`;
+          }).join('');
+          const bonusHeadersClub = BONUS_KEYS.map(k=> bonusHeaderHtml(k)).join('');
+          const body = rows || `<tr><td colspan='${5 + BONUS_KEYS.length}' style='text-align:center;opacity:.6'>Nessuna statistica valida</td></tr>`;
+          clubBreakEl.innerHTML = `<h4>Statistiche per squadra</h4><table class='data-table table-compact'><thead><tr><th>Squadra</th><th>Pres.</th><th>MV</th><th>MFV</th><th>Punti</th>${bonusHeadersClub}</tr></thead><tbody>${body}</tbody></table>`;
+        }      } catch(e){ console.warn('Errore breakdown per club', e); }
+
+      // DEBUG: summary delle statistiche processate
+      console.log('[stats] Debug match processing:', debugMatchStats);
+      console.log('[stats] Totals computed:', totals);
+
+      statsEl.innerHTML = ``;
+
+      // Debug: list included matches with window reference
+      if(btnShowMatches){
+        btnShowMatches.addEventListener('click', ()=>{
+          try {
+            const counted = [];
+            allMatches.forEach(m=>{
+              const ts = deriveMatchTs(m); if(isNaN(ts)) return;
+              let included = false; let club = null;
+              [[ 'home', m.homeClubId ], [ 'away', m.awayClubId ]].forEach(([side, cid])=>{ if(inAnyWindow(cid, ts)){ included = true; club = cid; } });
+              if(included){ counted.push({ id: m.id, date: m.date || (new Date(ts)).toISOString().slice(0,10), club, home: m.homeClubId, away: m.awayClubId }); }
+            });
+            const pre = document.createElement('pre'); pre.style.maxHeight='320px'; pre.style.overflow='auto'; pre.style.fontSize='11px'; pre.style.background='var(--color-surface-alt)'; pre.style.padding='8px'; pre.style.border='1px solid var(--color-border-soft)'; pre.textContent = JSON.stringify(counted, null, 2);
+            const modalRoot = document.getElementById('modalRoot'); const wrap = document.createElement('div'); wrap.style.position='fixed'; wrap.style.top='0'; wrap.style.left='0'; wrap.style.right='0'; wrap.style.bottom='0'; wrap.style.background='rgba(0,0,0,0.55)'; wrap.style.display='flex'; wrap.style.alignItems='center'; wrap.style.justifyContent='center'; wrap.style.zIndex='9999';
+            wrap.innerHTML = `<div style='background:var(--color-surface);padding:16px;border-radius:12px;max-width:640px;width:90%;max-height:80%;display:flex;flex-direction:column;'><h3 style='margin-top:0'>Partite conteggiate</h3><div style='font-size:12px;margin-bottom:6px'>Elenco grezzo delle partite incluse (filtrate secondo Carriera).</div></div>`;
+            wrap.firstChild.appendChild(pre);
+            const closeBtn = document.createElement('button'); closeBtn.textContent='Chiudi'; closeBtn.style.marginTop='8px'; closeBtn.style.alignSelf='flex-end'; closeBtn.style.padding='4px 10px'; closeBtn.style.fontSize='12px'; closeBtn.addEventListener('click', ()=> wrap.remove()); wrap.firstChild.appendChild(closeBtn);
+            modalRoot.appendChild(wrap);
+          } catch(err){ alert('Errore debug matches: '+err); }
+        }, { once:true });
+      }
+    } catch(e){ console.warn('Errore calcolo statistiche giocatore', e); }
+  };
+  // Initial stats render
+  renderPlayerStats();
+  
+
+  // --- Quotazione: build time-series samples and render chart ---
+  try{
+    const quoteWrap = document.getElementById('quoteChartWrap');
+    const quoteNotes = document.getElementById('quoteNotes');
+    const quoteSamplesEl = document.getElementById('quoteSamples');
+
+    // Nuova logica: baseline con ultima quotazione registrata, poi solo cambi da quoteHistory
+    const samples = [];
+    const pObj = data.players.find(p=> p.id === targetPid) || player;
+    const DEFAULT_BASELINE_ISO = '2025-09-09T12:00:00Z';
+
+    // Determina baseline: ultima quotazione registrata dall'app.
+    // Se disponibile una history, usa l'ultima (per data); se manca la data usa 09/09/2025.
+    let baselineVal = null; let baselineTs = null;
+    const histRaw = Array.isArray(pObj?.quoteHistory) ? pObj.quoteHistory.slice() : [];
+    let lastHist = null;
+    if(histRaw.length){
+      try {
+        const withDate = histRaw.filter(h=> h && h.quote!=null && h.date);
+        if(withDate.length){
+          lastHist = withDate.sort((a,b)=> Date.parse(a.date)-Date.parse(b.date)).pop();
+        } else {
+          lastHist = histRaw[histRaw.length-1];
+        }
+      } catch(_){ lastHist = histRaw[histRaw.length-1]; }
+    }
+    if(lastHist && lastHist.quote!=null){
+      baselineVal = Number(lastHist.quote);
+      const t = lastHist.date ? Date.parse(lastHist.date) : NaN;
+      baselineTs = !isNaN(t) ? t : Date.parse(DEFAULT_BASELINE_ISO);
+    } else if(typeof pObj?.quote === 'number'){
+      baselineVal = Number(pObj.quote);
+      baselineTs = Date.parse(DEFAULT_BASELINE_ISO);
+    }
+    if(baselineVal!=null && isFinite(baselineTs)){
+      samples.push({ t: baselineTs, v: Number(baselineVal) });
+    }
+
+    // Aggiungi evoluzioni solo quando la quotazione cambia (quoteHistory successivo al baseline)
+    try {
+      const histSorted = histRaw
+        .filter(h=> h && h.date && h.quote!=null)
+        .map(h=> ({ t: Date.parse(h.date), v: Number(h.quote) }))
+        .filter(s=> !isNaN(s.t))
+        .sort((a,b)=> a.t - b.t);
+      histSorted.forEach(s => {
+        const last = samples[samples.length-1];
+        // inserisci solo se successivo al baseline e valore diverso
+        if((!last || s.t > last.t) && (!last || s.v !== last.v)){
+          samples.push(s);
+        } else if(last && s.t > last.t && s.v !== last.v){
+          samples.push(s);
+        }
+      });
+    } catch(_){ }
+
+    // Aggiungi SEMPRE la quotazione corrente se diversa dall'ultimo valore registrato
+    try {
+      if(typeof pObj?.quote === 'number'){
+        const currentVal = Number(pObj.quote);
+        const last = samples[samples.length-1];
+        if(!last || last.v !== currentVal){
+          samples.push({ t: Date.now(), v: currentVal });
+        }
+      }
+    } catch(_){ }
+
+    // normalize: ordina, coalesci per giorno (ultimo valore del giorno) e rimuovi duplicati consecutivi
+    const normPre = samples
+      .filter(s=> s && isFinite(s.t) && typeof s.v==='number' && !Number.isNaN(s.v))
+      .sort((a,b)=> a.t - b.t);
+    const byDay = new Map();
+    for(const s of normPre){
+      const day = (new Date(s.t)).toISOString().slice(0,10);
+      const cur = byDay.get(day);
+      if(!cur || cur.t < s.t) byDay.set(day, s);
+    }
+    const norm = Array.from(byDay.values()).sort((a,b)=> a.t - b.t);
+    const dedup = [];
+    for(const s of norm){
+      if(!dedup.length){ dedup.push(s); continue; }
+      const prev = dedup[dedup.length-1];
+      if(prev.v===s.v) continue;
+      dedup.push(s);
+    }
+
+    if(!dedup.length){
+      quoteNotes.innerHTML = '<div class="note">Nessun dato storico di quotazione disponibile.</div>';
+      quoteWrap.innerHTML='';
+      quoteSamplesEl.innerHTML='';
+    }
+    else {
+      quoteNotes.innerHTML = `<div>Ultimo valore: <strong>${dedup[dedup.length-1].v}</strong> (aggiornato ${(new Date(dedup[dedup.length-1].t)).toLocaleDateString()})</div>`;
+      // render simple SVG sparkline with axes
+      // ...existing code...
+    }
+    // Curiosity box: render using shared renderer so it updates consistently with selections
+    try { renderCuriosity(); } catch(e){ console.warn('Errore rendering curiosity box', e); }
+  }catch(e){ console.warn('Errore rendering quotazione', e); }
+
+  announce('Pagina giocatore caricata');
+})();
+</script>
+<script>
+// Pannello semplificato per gestire il log eventi permanente
+function openEventLogModal(playerId){
+  const root = document.getElementById('modalRoot') || document.body;
+  const data = window.data || {};
+  
+  // Ottieni lista club per i dropdown
+  const clubs = (data.clubs || []).map(c => ({ id: c.id, name: c.name || c.id }));
+  clubs.sort((a,b) => (a.name||'').localeCompare(b.name||''));
+  
+  // Ottieni log eventi esistenti per questo giocatore
+  const getLogRows = () => {
+    const logRows = (window.getPlayerLogForGroup ? window.getPlayerLogForGroup(data, playerId) : []);
+    return logRows.filter(ev => ev && !ev.deleted);
+  };
+  
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:9999;overflow:auto';
+  
+  const box = document.createElement('div');
+  box.style.cssText = 'max-width:900px;width:94%;max-height:85vh;overflow:auto;border-radius:12px;margin:30px auto;background:var(--color-surface);padding:16px;box-shadow:0 10px 30px rgba(0,0,0,0.35)';
+  
+  const typeLabels = {
+    snapshot: 'Asta',
+    transfer_join: 'Trasferimento (entrata)',
+    transfer_leave: 'Trasferimento (uscita)',
+    loan: 'Prestito',
+    loan_return: 'Fine prestito',
+    redeem: 'Riscatto',
+    renew: 'Rinnovo',
+    contract: 'Contratto',
+    leave_league: 'Lascia la Serie A',
+    release: 'Svincolo'
+  };
+  
+  const clubOptions = clubs.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  const typeOptions = Object.entries(typeLabels).map(([k,v]) => `<option value="${k}">${v}</option>`).join('');
+  
+  function render(){
+    const rows = getLogRows();
+    
+    const rowsHtml = rows.map(ev => {
+      const d = ev.date ? new Date(ev.date) : null;
+      const dateVal = d ? new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,16) : '';
+      const clubName = ev.clubId ? (clubs.find(c => c.id === ev.clubId)?.name || ev.clubId) : '-';
+      const typeLabel = typeLabels[ev.type] || ev.type || 'Evento';
+      const sel = ev.selected !== false;
+      const isContractLike = (ev.type === 'contract' || ev.type === 'renew');
+      
+      return `<tr data-id="${ev.id}" style="${ev.deleted ? 'opacity:.5' : ''}">
+        <td><input type="datetime-local" value="${dateVal}" class="ev-date" style="width:170px"/></td>
+        <td>${clubName}</td>
+        <td>${typeLabel}</td>
+        <td style="text-align:right">${ev.price != null ? ev.price : '-'}</td>
+        <td style="text-align:right">${ev.wage != null ? ev.wage : '-'}</td>
+        <td>${isContractLike ? `<input type="number" min="1" class="ev-years" value="${ev.contractYears || ''}" style="width:60px"/>` : '-'}</td>
+        <td>${isContractLike ? `<input type="text" class="ev-end" value="${ev.endSeason || ''}" placeholder="2026" style="width:70px"/>` : '-'}</td>
+        <td style="text-align:center"><input type="checkbox" class="ev-sel" ${sel ? 'checked' : ''}/></td>
+        <td><button class="btn-sm btn-outline ev-del">${ev.deleted ? 'Ripristina' : 'Elimina'}</button></td>
+      </tr>`;
+    }).join('');
+    
+    box.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
+        <h3 style="margin:0">Gestione eventi storici</h3>
+        <div style="display:flex;gap:8px">
+          <button class="btn-sm btn-outline" id="evlogSelectAll">Seleziona tutto</button>
+          <button class="btn-sm btn-outline" id="evlogDeselectAll">Deseleziona tutto</button>
+          <button class="btn-sm btn-primary" id="evlogClose">Chiudi</button>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--color-text-muted);margin-bottom:12px;line-height:1.4">
+        Modifica gli eventi che compongono le tabelle <strong>Carriera</strong> e <strong>Contratti</strong>.<br>
+        Gli eventi non selezionati non verranno mostrati nelle tabelle. Le modifiche vengono salvate automaticamente.
+      </div>
+      
+      <div style="background:var(--color-surface-alt);border:1px solid var(--color-border);border-radius:8px;padding:12px;margin-bottom:16px">
+        <div style="font-weight:600;font-size:13px;margin-bottom:8px">➕ Aggiungi evento manuale</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+          <select id="newEvType" style="width:160px">${typeOptions}</select>
+          <select id="newEvClub" style="width:160px"><option value="">-- Club --</option>${clubOptions}</select>
+          <input type="datetime-local" id="newEvDate" style="width:170px"/>
+          <input type="number" id="newEvPrice" placeholder="Prezzo" style="width:80px"/>
+          <input type="number" id="newEvWage" placeholder="Stipendio" style="width:80px" step="0.001"/>
+          <input type="number" id="newEvYears" placeholder="Durata" style="width:70px" min="1"/>
+          <input type="text" id="newEvEnd" placeholder="Scadenza" style="width:80px"/>
+          <button class="btn-sm btn-primary" id="newEvAdd">Aggiungi</button>
+        </div>
+      </div>
+      
+      ${rows.length === 0 ? '<div class="note">Nessun evento registrato per questo giocatore.</div>' : `
+        <table class="data-table table-compact">
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Club</th>
+              <th>Tipo</th>
+              <th>Prezzo</th>
+              <th>Stipendio</th>
+              <th>Durata</th>
+              <th>Scadenza</th>
+              <th>Sel.</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `}
+    `;
+    
+    // Event handlers
+    attachHandlers();
+  }
+  
+  function attachHandlers(){
+    // Chiudi
+    const closeBtn = box.querySelector('#evlogClose');
+    if(closeBtn){
+      closeBtn.addEventListener('click', () => {
+        wrap.remove();
+        try { location.reload(); } catch(_){}
+      });
+    }
+    
+    // Seleziona/Deseleziona tutto
+    const selAllBtn = box.querySelector('#evlogSelectAll');
+    const deselAllBtn = box.querySelector('#evlogDeselectAll');
+    if(selAllBtn){
+      selAllBtn.addEventListener('click', () => {
+        box.querySelectorAll('.ev-sel').forEach(chk => {
+          if(!chk.checked){
+            chk.checked = true;
+            chk.dispatchEvent(new Event('change'));
+          }
+        });
+      });
+    }
+    if(deselAllBtn){
+      deselAllBtn.addEventListener('click', () => {
+        box.querySelectorAll('.ev-sel').forEach(chk => {
+          if(chk.checked){
+            chk.checked = false;
+            chk.dispatchEvent(new Event('change'));
+          }
+        });
+      });
+    }
+    
+    // Aggiungi nuovo evento
+    const addBtn = box.querySelector('#newEvAdd');
+    if(addBtn){
+      addBtn.addEventListener('click', () => {
+        const type = box.querySelector('#newEvType').value;
+        const clubId = box.querySelector('#newEvClub').value;
+        const dateVal = box.querySelector('#newEvDate').value;
+        const price = box.querySelector('#newEvPrice').value;
+        const wage = box.querySelector('#newEvWage').value;
+        const years = box.querySelector('#newEvYears').value;
+        const endSeason = box.querySelector('#newEvEnd').value;
+        
+        if(!type || !clubId){
+          alert('Seleziona tipo e club');
+          return;
+        }
+        
+        const id = `manual_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+        const payload = {
+          id,
+          type,
+          clubId,
+          date: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
+          source: 'manual',
+          selected: true,
+          pinned: true
+        };
+        if(price) payload.price = Number(price);
+        if(wage) payload.wage = Number(wage);
+        if(years) payload.contractYears = Number(years);
+        if(endSeason) payload.endSeason = isNaN(Number(endSeason)) ? endSeason : Number(endSeason);
+        
+        if(window.appendPlayerLogEvent){
+          window.appendPlayerLogEvent(data, playerId, payload);
+        }
+        
+        // Reset form e ri-render
+        box.querySelector('#newEvType').value = 'snapshot';
+        box.querySelector('#newEvClub').value = '';
+        box.querySelector('#newEvDate').value = '';
+        box.querySelector('#newEvPrice').value = '';
+        box.querySelector('#newEvWage').value = '';
+        box.querySelector('#newEvYears').value = '';
+        box.querySelector('#newEvEnd').value = '';
+        
+        render();
+      });
+    }
+    
+    // Handler per ogni riga
+    box.querySelectorAll('tbody tr').forEach(tr => {
+      const id = tr.getAttribute('data-id');
+      const dateInput = tr.querySelector('.ev-date');
+      const selInput = tr.querySelector('.ev-sel');
+      const delBtn = tr.querySelector('.ev-del');
+      const yearsInput = tr.querySelector('.ev-years');
+      const endInput = tr.querySelector('.ev-end');
+      
+      // Modifica data
+      if(dateInput){
+        dateInput.addEventListener('change', () => {
+          const iso = dateInput.value ? new Date(dateInput.value).toISOString() : null;
+          const patch = { date: iso, pinned: true };
+          if(window.updatePlayerLogEvent){
+            window.updatePlayerLogEvent(data, playerId, id, patch);
+          }
+        });
+      }
+      
+      // Modifica durata/scadenza
+      if(yearsInput){
+        yearsInput.addEventListener('change', () => {
+          const yrs = Number(yearsInput.value);
+          if(isFinite(yrs) && yrs > 0){
+            if(window.updatePlayerLogEvent){
+              window.updatePlayerLogEvent(data, playerId, id, { contractYears: yrs, pinned: true });
+            }
+          }
+        });
+      }
+      if(endInput){
+        endInput.addEventListener('change', () => {
+          const es = endInput.value.trim();
+          if(es){
+            const val = isNaN(Number(es)) ? es : Number(es);
+            if(window.updatePlayerLogEvent){
+              window.updatePlayerLogEvent(data, playerId, id, { endSeason: val, pinned: true });
+            }
+          }
+        });
+      }
+      
+      // Seleziona/deseleziona
+      if(selInput){
+        selInput.addEventListener('change', () => {
+          if(window.updatePlayerLogEvent){
+            window.updatePlayerLogEvent(data, playerId, id, { selected: selInput.checked, pinned: true });
+          }
+        });
+      }
+      
+      // Elimina/Ripristina
+      if(delBtn){
+        delBtn.addEventListener('click', () => {
+          const isDel = delBtn.textContent === 'Elimina';
+          if(window.updatePlayerLogEvent){
+            window.updatePlayerLogEvent(data, playerId, id, { deleted: isDel });
+          }
+          delBtn.textContent = isDel ? 'Ripristina' : 'Elimina';
+          tr.style.opacity = isDel ? '.5' : '1';
+        });
+      }
+    });
+  }
+  
+  // Click fuori per chiudere
+  wrap.addEventListener('click', (e) => {
+    if(e.target === wrap){
+      wrap.remove();
+      try { location.reload(); } catch(_){}
+    }
+  });
+  
+  wrap.appendChild(box);
+  root.appendChild(wrap);
+  render();
+}
+</script>
+<script src="src/js/back.js"></script>
+</body>
+</html>

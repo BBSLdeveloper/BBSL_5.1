@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<title>Competizione - Bar Birsa Super League Official App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="src/styles.css" />
+<style>
+/* Trimmed: keep only specifics not in global */
+.participants-table th, .participants-table td { padding:8px 10px; border-bottom:1px solid var(--color-border-soft); font-size:13px; }
+.participants-table th { background:var(--color-surface-alt); font-size:11px; letter-spacing:.5px; text-transform:uppercase; }
+.participants-table tbody tr:hover { background:#eef6ff; }
+.club-cell { display:flex; align-items:center; gap:10px; }
+.club-cell img { width:34px; height:34px; object-fit:cover; border-radius:10px; border:1px solid var(--color-border-soft); }
+/* Nuovo header competizione */
+.comp-hero { position:relative; margin-top:0; padding:26px 28px 50px; border-radius:28px; }
+.comp-hero-inner { display:flex; align-items:center; gap:22px; flex-wrap:wrap; }
+.comp-logo-box { width:110px; height:110px; background:#ffffff22; border:2px solid #ffffff55; border-radius:22px; display:flex; align-items:center; justify-content:center; font-size:40px; font-weight:700; overflow:hidden; flex-shrink:0; backdrop-filter:blur(4px); }
+.comp-logo-box img { width:100%; height:100%; object-fit:contain; }
+.comp-title-wrap { display:flex; flex-direction:column; gap:4px; min-width:220px; }
+.comp-title-wrap h1 { margin:0; font-size:46px; line-height:1; letter-spacing:1px; text-shadow:0 3px 8px rgba(0,0,0,0.35); }
+.champ-box { margin-top:14px; background:rgba(255,255,255,0.16); border:1px solid rgba(255,255,255,0.42); padding:10px 14px 11px; border-radius:16px; display:flex; flex-direction:column; gap:4px; width:fit-content; max-width:260px; backdrop-filter:blur(5px); box-shadow:0 4px 12px -4px rgba(0,0,0,0.4); }
+.champ-label { font-size:10px; font-weight:700; letter-spacing:1px; text-transform:uppercase; opacity:.85; }
+.champ-name { font-size:16px; font-weight:700; letter-spacing:.5px; line-height:1.1; text-shadow:0 2px 4px rgba(0,0,0,0.35); }
+.champ-season-line { font-size:11px; font-weight:600; letter-spacing:.6px; opacity:.8; }
+.comp-trophy-box { position:absolute; top:12px; right:18px; width:140px; height:140px; background:#ffffff22; border:2px solid #ffffff66; border-radius:22px; display:flex; align-items:center; justify-content:center; font-size:86px; overflow:hidden; backdrop-filter:blur(4px); box-shadow:0 8px 30px -8px rgba(0,0,0,0.45); }
+.comp-trophy-box img { width:100%; height:100%; object-fit:contain; }
+.comp-edit-btn { position:absolute; right:18px; bottom:14px; background:transparent; color:#fff; border:1px solid #fff; padding:5px 10px 5px; border-radius:16px; font-size:11px; font-weight:600; letter-spacing:.5px; cursor:pointer; backdrop-filter:blur(3px); line-height:1.1; }
+.comp-edit-btn:hover { background:rgba(255,255,255,0.15); }
+@media (max-width:640px){ .comp-hero { padding:24px 20px 60px; } .comp-title-wrap h1 { font-size:40px; } .comp-logo-box { width:90px; height:90px; } .comp-trophy-box { width:90px; height:90px; font-size:56px; top:14px; } }
+/* Division extras */
+.panel-head-flex { display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; }
+.panel-actions { display:flex; gap:10px; align-items:center; }
+.schedule-day-wrap { margin-top:10px; }
+.schedule-all-wrap { margin-top:4px; }
+.giornata-block { margin-top:18px; padding:12px 14px 14px; border:1px solid var(--color-border-soft); border-radius:16px; background:var(--color-surface-alt); }
+.giornata-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.giornata-head h3 { margin:0; font-size:14px; letter-spacing:.5px; }
+.matches-list { display:flex; flex-direction:column; gap:10px; }
+.match-row { display:grid; grid-template-columns:1fr auto 1fr auto; align-items:center; gap:14px; padding:10px 14px; background:var(--color-surface-alt); border:1px solid var(--color-border-soft); border-radius:14px; position:relative; }
+.match-row:hover { background:var(--color-surface); }
+.team.side { display:flex; align-items:center; justify-content:flex-start; gap:10px; font-weight:600; font-size:13px; }
+.team.side.away { justify-content:flex-end; }
+.club-mini { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; }
+.club-mini img { width:28px; height:28px; border-radius:8px; object-fit:cover; border:1px solid var(--color-border-soft); }
+.mini-logo-fallback { width:28px; height:28px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; color:#fff; font-weight:700; font-size:13px; }
+.center-cell { text-align:center; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:12px; }
+.score-pill { background:#1e3a8a; color:#fff; padding:4px 10px 3px; border-radius:22px; font-weight:700; letter-spacing:.5px; min-width:56px; display:inline-block; }
+.score-pill.pending { background:#64748b; }
+.match-meta { font-size:10px; letter-spacing:.5px; opacity:.7; }
+.lineup-badge { display:inline-block; margin-left:6px; background:#94a3b8; color:#fff; font-size:10px; padding:2px 6px 2px; border-radius:10px; line-height:1; }
+.lineup-badge.ready { background:#15803d; }
+.actions { display:flex; align-items:center; gap:4px; }
+.actions .btn-inline { font-size:11px; }
+.empty-hint { padding:18px 14px; background:var(--color-surface-alt); border:1px dashed var(--color-border-soft); border-radius:12px; font-size:12px; color:#555; }
+.schedule-legend { margin-top:8px; font-size:11px; color:#555; }
+.standings-table { width:100%; border-collapse:collapse; }
+.standings-table th, .standings-table td { padding:6px 8px; border-bottom:1px solid var(--color-border-soft); font-size:12px; text-align:center; }
+.standings-table th { background:var(--color-surface-alt); font-size:10px; letter-spacing:.5px; text-transform:uppercase; }
+.standings-table tbody tr:hover { background:var(--color-surface-alt-hover, #eef6ff); }
+ .standings-table td.club-td { text-align:left; padding-left:4px; display:flex; align-items:center; gap:10px; }
+ .standings-table td.club-td .club-mini { gap:4px; display:inline-flex; align-items:center; }
+/* Themed table headers (colors set dynamically from competizione) */
+.standings-table thead th, .schedule-table thead th { 
+  background: linear-gradient(90deg,var(--comp-col1,#334), var(--comp-col2,#667));
+  color:#fff; 
+  text-shadow:0 1px 2px rgba(0,0,0,0.35);
+  border-bottom:1px solid rgba(255,255,255,0.25);
+}
+.standings-table thead th:first-child, .schedule-table thead th:first-child { border-top-left-radius:6px; }
+.standings-table thead th:last-child, .schedule-table thead th:last-child { border-top-right-radius:6px; }
+.standings-table td.club-td .club-mini img, .standings-table td.club-td .club-mini .mini-logo-fallback { width:24px; height:24px; }
+.standings-table td:first-child { width:30px; }
+/* Small positional icons shown next to club names for specific competitions */
+.pos-icon { display:inline-flex; width:18px; height:18px; margin-left:6px; align-items:center; justify-content:center; vertical-align:middle; }
+.pos-icon img { width:100%; height:100%; object-fit:contain; display:block; }
+.pos-icon.pos-trophy { opacity:0.98; }
+.pos-icon.pos-money { font-size:14px; line-height:14px; display:inline-flex; align-items:center; justify-content:center; }
+.pos-icon.pos-down { color:#c53030; font-size:14px; line-height:14px; display:inline-flex; align-items:center; justify-content:center; }
+.pos-icon.pos-up { color:#16a34a; font-size:14px; line-height:14px; display:inline-flex; align-items:center; justify-content:center; }
+.pos-icon.pos-elim { color:#ef4444; font-size:14px; line-height:14px; display:inline-flex; align-items:center; justify-content:center; }
+
+/* Slightly larger trophy icon when shown in standings table first row */
+.standings-table .pos-icon.pos-trophy img { width:22px; height:22px; }
+
+/* Mamo's B League specific row coloring for 6-team table */
+.mamos-standings tbody tr.mamos-1 { background: #a6f2bf; }
+.mamos-standings tbody tr.mamos-2 { background: #dff7e6; }
+.mamos-standings tbody tr.mamos-3 { background: #fde68a; }
+.mamos-standings tbody tr.mamos-4, .mamos-standings tbody tr.mamos-5, .mamos-standings tbody tr.mamos-6 { background: #fff; }
+
+.mamos-standings tbody tr.mamos-1:hover { background:#8ce6a6; }
+.mamos-standings tbody tr.mamos-2:hover { background:#c7f0d4; }
+.mamos-standings tbody tr.mamos-3:hover { background:#fcd34d; }
+/* For MBL: make icons closer together (first icon keeps a readable gap from club name) */
+.mamos-standings td.club-td .pos-icon { margin-left:0; }
+.mamos-standings td.club-td .pos-icon:first-of-type { margin-left:6px; }
+.mamos-standings td.club-td .pos-icon + .pos-icon { margin-left:0; }
+/* Evidenzia posizioni: primo (promosso/vincitore) e ultime due (retrocesse) */
+/* Highlight colors (slightly more vivid) */
+.standings-table tbody tr.rank-top { background:#baf7d2; }
+.standings-table tbody tr.rank-top:hover { background:#95ecb5; }
+.standings-table tbody tr.rank-bottom { background:#fecaca; }
+.standings-table tbody tr.rank-bottom:hover { background:#fca5a5; }
+/* Podio: posizioni 2 e 3 */
+.standings-table tbody tr.rank-podium { background:#fde68a; }
+.standings-table tbody tr.rank-podium:hover { background:#fcd34d; }
+.mini-edit-table { width:100%; border-collapse:collapse; }
+.mini-edit-table th, .mini-edit-table td { padding:4px 6px; border:1px solid var(--color-border-soft); font-size:11px; }
+.mini-edit-table th { background:var(--color-surface-alt); }
+/* Schedule table */
+.schedule-table { width:100%; border-collapse:collapse; margin-top:10px; }
+.schedule-table th, .schedule-table td { padding:4px 6px; border-bottom:1px solid var(--color-border-soft); font-size:11px; text-align:center; }
+.schedule-table th { background:var(--color-surface-alt); font-size:10px; letter-spacing:.5px; text-transform:uppercase; }
+.schedule-table tbody tr:hover { background:var(--color-surface-alt-hover,#eef6ff); }
+.schedule-table { table-layout:fixed; }
+/* Column sizing: # (32px) | Home (flex) | Score (70px) | Away (flex) */
+.schedule-table th:first-child, .schedule-table td:first-child { width:32px; }
+.schedule-table th.col-score, .schedule-table td.col-score { width:70px; }
+/* Team cells alignment toward center */
+.schedule-table td.col-home { text-align:right; }
+.schedule-table td.col-away { text-align:left; }
+.schedule-table td.col-home .club-mini, .schedule-table td.col-away .club-mini { display:inline-flex; align-items:center; gap:4px; font-size:11px; }
+.schedule-table td.col-home .club-mini { justify-content:flex-end; }
+.schedule-table td.col-away .club-mini { justify-content:flex-start; }
+.schedule-table .club-mini img, .schedule-table .club-mini .mini-logo-fallback { width:22px; height:22px; }
+.schedule-table td.col-score { text-align:center; font-weight:600; }
+/* Amplia visivamente la classifica per avvicinare l'altezza totale ai due calendari */
+.standings-table th, .standings-table td { padding:8px 10px; font-size:12.5px; }
+.standings-panel { padding-bottom:12px; }
+.lineup-cell button { font-size:11px; }
+.score-empty { opacity:.55; font-style:italic; }
+/* New layout grid */
+.division-grid { display:flex; gap:18px; align-items:flex-start; flex-wrap:wrap; }
+.standings-panel { flex:1 1 340px; min-width:300px; }
+.calendars-col { flex:1 1 420px; min-width:320px; display:flex; flex-direction:column; }
+.calendar-table-wrap table { width:100%; }
+@media (max-width:960px){ .division-grid { flex-direction:column; } }
+/* Mini leaderboards under division tables */
+.mini-leaders { display:flex; gap:12px; margin-top:14px; align-items:flex-start; flex-wrap:wrap; }
+.mini-leader { flex:1 1 220px; min-width:180px; background:var(--color-surface-alt); border:1px solid var(--color-border-soft); border-radius:12px; padding:8px; }
+.mini-leader h4 { margin:0 0 6px 0; font-size:13px; letter-spacing:.4px; text-transform:uppercase; }
+.mini-leader table { width:100%; border-collapse:collapse; }
+.mini-leader th, .mini-leader td { padding:6px 8px; border-bottom:1px solid var(--color-border-soft); font-size:12px; text-align:left; }
+.mini-leader thead th { background:transparent; font-size:11px; text-transform:uppercase; opacity:.85; }
+.mini-leader .rank { width:28px; text-align:center; font-weight:700; }
+.mini-leader .player { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mini-leader .count { width:44px; text-align:right; font-weight:700; }
+/* club column style: narrow, centered logo */
+.mini-leader td.club-col, .mini-leader th.club-col { width:36px; text-align:center; }
+.mini-leader td.club-col .club-logo-mini { display:inline-flex; align-items:center; justify-content:center; }
+.mini-leader td.club-col .club-logo-mini img { width:28px; height:28px; border-radius:6px; }
+.mini-leader td.player { text-align:left; }
+
+/* Remove framed background for club logos inside mini leaderboards */
+.mini-leaders .club-logo-mini { background:transparent !important; box-shadow:none !important; border:none !important; }
+.mini-leaders .club-logo-mini img { width:28px; height:28px; border-radius:6px; object-fit:cover; }
+.mini-leaders .player-name-inline { vertical-align:middle; margin-left:6px; display:inline-block; max-width:120px; overflow:hidden; text-overflow:ellipsis; font-size:13px; }
+
+/* Big presence icon sizing inside mini leader headers */
+.mini-leader .leader-icon { width:20px; height:20px; display:inline-flex; align-items:center; justify-content:center; vertical-align:middle; transform:translateY(2px); margin-right:6px; }
+.mini-leader .leader-icon img { width:100%; height:100%; display:block; object-fit:contain; }
+/* Ensure mini leader tables use the competition gradient in their headers (override previous transparent rule) */
+.mini-leader .schedule-table thead th {
+  background: linear-gradient(90deg,var(--comp-col1,#334), var(--comp-col2,#667));
+  color:#fff;
+  text-shadow:0 1px 2px rgba(0,0,0,0.35);
+  border-bottom:1px solid rgba(255,255,255,0.25);
+}
+.mini-leader .schedule-table thead th:first-child { border-top-left-radius:6px; }
+.mini-leader .schedule-table thead th:last-child { border-top-right-radius:6px; }
+/* T-Bakery Cup: bracket and toggle styles */
+.cup-toggle-btn { display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:10px; cursor:pointer; font-weight:700; border:1px solid #000; background:#000; color:#fff; }
+.cup-toggle-btn:active{ transform:translateY(1px); opacity:0.95; }
+.cup-bracket { display:flex; flex-direction:column; gap:18px; padding:8px; }
+.cup-round { display:flex; gap:8px; justify-content:space-between; }
+.cup-match { background:var(--color-surface-alt); color:var(--color-text); padding:8px 10px; border-radius:10px; min-width:180px; display:flex; flex-direction:column; gap:6px; font-size:13px; }
+.cup-stage-label { font-size:12px; font-weight:800; color:#fff; margin-bottom:4px; }
+.cup-final .cup-match { display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; background:linear-gradient(90deg,var(--comp-col1,#334),var(--comp-col2,#667)); color:#fff; }
+.cup-match .club-name { font-weight:700; }
+.cup-trophy { width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; }
+/* Cup standings: top 8 qualified (light green), others default/white */
+.cup-standings tbody tr.cup-qual { background: #e6f7e6; }
+.cup-standings tbody tr.cup-qual:hover { background: #d4f0d4; }
+/* Enhanced bracket grid */
+.cup-bracket-grid{ display:block; }
+.cup-col{ display:block; }
+.cup-col .stage-title{ font-size:13px; font-weight:800; color:var(--comp-col1); margin-bottom:6px; }
+.cup-pair{ display:block; }
+.club-entry{ display:flex; align-items:center; gap:10px; padding:8px 12px; background:var(--color-surface-alt); border-radius:10px; min-width:220px; box-shadow:0 6px 18px rgba(0,0,0,0.06); }
+.club-entry .logo{ width:36px; height:36px; border-radius:8px; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:var(--color-border-soft); }
+.club-entry .logo img{ width:100%; height:100%; object-fit:cover; }
+.club-entry .meta{ display:flex; flex-direction:column; }
+.club-entry .meta .seed{ font-size:11px; color:#666; }
+.cup-connector{ background:linear-gradient(90deg,var(--comp-col1,#334),var(--comp-col2,#667)); border-radius:2px; }
+.cup-col.final{ display:block; text-align:center; }
+.cup-col.final .club-entry{ min-width:300px; justify-content:center; font-size:16px; font-weight:900; }
+.cup-bracket-grid{ align-items:flex-start; }
+.cup-pair{ position:relative; }
+.cup-pair::after{ display:none; }
+.cup-col .club-entry{ transition:transform .12s ease, box-shadow .12s ease; }
+.club-entry:hover{ transform:translateX(6px); box-shadow:0 10px 26px rgba(0,0,0,0.12); }
+.cup-final .logo img{ width:80px; height:80px; }
+.cup-seed{ font-weight:700; color:var(--comp-col1); margin-right:8px; }
+.cup-pair:hover { z-index:4; }
+.cup-pair:hover .cup-connector, .cup-pair:hover::after { background:linear-gradient(90deg,#ffd166,#f97316); }
+.cup-bracket-grid { justify-content:flex-start; }
+.cup-col { align-items:flex-start; }
+.cup-col.final { align-items:center; }
+/* Vertical bracket layout (top -> bottom rounds) */
+.cup-vertical { display:flex; flex-direction:column; gap:18px; align-items:center; position:relative; }
+.cup-vertical .stage-title { align-self:flex-start; margin-left:8px; }
+.round { display:flex; gap:18px; justify-content:center; width:100%; }
+.round .match-box{ width:220px; }
+.connector-hr{ width:60%; height:6px; border-radius:6px; background:linear-gradient(90deg,var(--comp-col1,#334),var(--comp-col2,#667)); opacity:0.9; }
+
+/* Thin colored frames for quarter and semifinal match boxes using competition colors */
+.cup-vertical .round:nth-of-type(1) .match-box { border:1px solid var(--comp-col1); }
+.cup-vertical .round:nth-of-type(2) .match-box { border:1px solid var(--comp-col2); }
+.cup-vertical .round:nth-of-type(1) .match-box, .cup-vertical .round:nth-of-type(2) .match-box { box-shadow:0 6px 18px rgba(0,0,0,0.04); }
+
+/* Match box: groups the two teams of a knockout match */
+.match-box{ display:flex; flex-direction:column; gap:6px; border:1px solid rgba(0,0,0,0.06); background:var(--color-surface-alt); padding:8px; border-radius:10px; box-shadow:0 8px 22px rgba(0,0,0,0.04); }
+.match-box .team-row{ display:flex; align-items:center; gap:10px; padding:6px 8px; background:transparent; border-radius:8px; }
+.match-box .team-row .logo{ width:34px; height:34px; }
+.match-box .team-row .club-name-small{ font-size:13px; color:var(--color-text); }
+.match-box .team-row + .team-row{ border-top:1px dashed rgba(0,0,0,0.04); padding-top:10px; }
+.match-box.final { background:linear-gradient(90deg,var(--comp-col1,#334),var(--comp-col2,#667)); color:#fff; }
+.match-box.final .club-name-small{ color:#fff; }
+
+/* Two-leg result placeholders */
+.result-legs{ display:flex; justify-content:space-between; gap:8px; padding:6px 8px 0 8px; font-size:12px; color:#666; }
+.result-legs .leg{ background:rgba(0,0,0,0.03); padding:2px 6px; border-radius:6px; min-width:44px; text-align:center; }
+/* stacked result block for Andata / Ritorno */
+.result-block{ display:flex; flex-direction:column; gap:4px; padding:6px 8px 8px; font-size:13px; color:#333; }
+.result-block .result-line{ background:rgba(0,0,0,0.03); padding:4px 8px; border-radius:6px; font-weight:600; text-align:center; }
+
+/* Force reasonable sizes for images inside the bracket to avoid overflow */
+.cup-bracket-grid img, .match-box .logo img, .club-entry .logo img {
+  width:36px !important;
+  height:36px !important;
+  max-width:36px !important;
+  max-height:36px !important;
+  object-fit:contain !important;
+  display:block;
+}
+/* Final trophy slightly larger but constrained */
+.match-box.final .logo img, .cup-final .logo img {
+  width:80px !important;
+  height:80px !important;
+  max-width:80px !important;
+  max-height:80px !important;
+  object-fit:contain !important;
+}
+
+/* Final box: trophy above, label below */
+.match-box.final .final-trophy{ display:flex; align-items:center; justify-content:center; margin-bottom:8px; }
+.match-box.final .final-label{ text-align:center; font-size:14px; font-weight:900; color:inherit; }
+/* As a fallback, ensure large images in the standings wrapper don't overflow the layout */
+#standingsTableWrap img { max-width:64px; max-height:64px; object-fit:contain; }
+</style>
+</head>
+<body>
+<header class="global-top-bar site-nav">
+  <div class="left-group">
+    <button class="back-btn" aria-label="Indietro" title="Indietro">◀</button>
+    <div class="brand"><span class="dot"></span><span>BBSL</span></div>
+  </div>
+  <nav aria-label="Navigazione principale">
+    <a href="home.html">Home</a>
+    <a href="clubs.html">Club</a>
+    <a href="competizioni.html">Competizioni</a>
+    <a href="listone.html">Listone</a>
+    <a href="asta.html">Asta</a>
+  <a href="mercato.html">Mercato</a>
+  <a href="albo.html">Albo d'oro</a>
+  <a href="savegame.html">Savegame</a>
+  </nav>
+</header>
+<main>
+  <div id="compHeader" class="fade-in"></div>
+  <div id="divisionExtra" style="display:none;" class="division-extra">
+    <div class="division-grid">
+      <section class="panel standings-panel" id="standingsSection">
+  <div class="panel-head-flex"><h2>Classifica</h2><div class="panel-actions"></div></div>
+        <div id="standingsTableWrap" class="standings-wrap"></div>
+      </section>
+      <div class="calendars-col">
+        <section class="panel" id="lastGiornataPanel" style="margin-top:0;">
+          <div class="panel-head-flex"><h2>Ultima giornata</h2><div class="panel-actions" style="display:flex;align-items:center;gap:6px;">
+            <button id="prevLastBtn" class="btn-sm" aria-label="Giornata precedente">◀</button>
+            <span id="lastLabel" style="font-size:12px;font-weight:600;">-</span>
+            <button id="nextLastBtn" class="btn-sm" aria-label="Giornata successiva">▶</button>
+          </div></div>
+          <div id="lastMeta" class="giornata-meta" style="font-size:11px;color:#555;margin-top:-4px;"></div>
+          <div id="lastGiornataTable" class="calendar-table-wrap"></div>
+        </section>
+        <section class="panel" id="nextGiornataPanel" style="margin-top:16px;">
+          <div class="panel-head-flex"><h2>Prossima giornata</h2><div class="panel-actions" style="display:flex;align-items:center;gap:6px;">
+            <button id="prevNextBtn" class="btn-sm" aria-label="Giornata precedente">◀</button>
+            <span id="nextLabel" style="font-size:12px;font-weight:600;">-</span>
+            <button id="nextNextBtn" class="btn-sm" aria-label="Giornata successiva">▶</button>
+            <button class="btn-sm" id="editNextBtn" disabled aria-label="Modifica calendario" title="Modifica calendario">✎</button>
+          </div></div>
+          <div id="nextMeta" class="giornata-meta" style="font-size:11px;color:#555;margin-top:-4px;"></div>
+          <div id="nextGiornataTable" class="calendar-table-wrap"></div>
+        </section>
+      </div>
+  </div>
+    <div id="miniLeadersWrap" style="margin-top:12px;">
+      <div class="mini-leaders" id="miniLeaders">
+  <div class="mini-leader" id="leader-goals"><h4><span class="leader-icon" aria-hidden="true"><img src="media/Bonus-Malus/Gol_Bonus.png" alt="Gol"></span> Classifica marcatori</h4><table class="schedule-table" aria-label="Classifica marcatori"><thead><tr><th class="rank">#</th><th class="club-col">Club</th><th>Giocatore</th><th class="count">Gol</th></tr></thead><tbody></tbody></table></div>
+  <div class="mini-leader" id="leader-assists"><h4><span class="leader-icon" aria-hidden="true"><img src="media/Bonus-Malus/Assist_Bonus.png" alt="Assist"></span> Classifica assist</h4><table class="schedule-table" aria-label="Classifica assist"><thead><tr><th class="rank">#</th><th class="club-col">Club</th><th>Giocatore</th><th class="count">Assist</th></tr></thead><tbody></tbody></table></div>
+  <div class="mini-leader" id="leader-clean"><h4><span class="leader-icon" aria-hidden="true"><img src="media/Bonus-Malus/ReteInviolata_Bonus.png" alt="Reti inviolate"></span> Reti inviolate</h4><table class="schedule-table" aria-label="Reti inviolate"><thead><tr><th class="rank">#</th><th class="club-col">Club</th><th>Giocatore</th><th class="count">Clean</th></tr></thead><tbody></tbody></table></div>
+  <div class="mini-leader" id="leader-appearances"><h4><span class="leader-icon" aria-hidden="true"><img src="media/Bonus-Malus/Presenze_Bonus.svg" alt="Presenze"></span> Presenze</h4><table class="schedule-table" aria-label="Presenze"><thead><tr><th class="rank">#</th><th class="club-col">Club</th><th>Giocatore</th><th class="count">Pres.</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+  </div>
+  <div id="participantsWrap" class="panel" style="display:none;margin-top:26px;">
+    <h2 class="border-accent">Squadre partecipanti</h2>
+    <table class="participants-table" id="participantsTable"><thead><tr><th>Club</th><th>Rosa</th><th>Ingaggi</th><th>Budget</th></tr></thead><tbody></tbody></table>
+    <div class="table-note">Rosa / Ingaggi mostrano progress bar di saturazione.</div>
+  </div>
+</main>
+<div id="modalRoot"></div>
+<script type="module">
+import { ensureAuth } from './src/js/auth.js';
+import { initData, saveData } from './src/js/storage.js';
+import { syncAllClubBudgets } from './src/js/model.js';
+import { openCustomModal, uiAlert, announce, escapeHtml, playerLinkHTML } from './src/js/ui.js';
+(async () => {
+  await ensureAuth();
+  let data = await initData();
+  // Calendar state variables (function-scoped to avoid TDZ issues)
+  var stateLastView = null; // giornata mostrata nel pannello "ultima" (navigabile)
+  var stateNextView = null; // giornata mostrata nel pannello "prossima" (navigabile)
+  var manualKeepStates = false; // flag per non auto-riposizionare quando l'utente naviga
+  // Assicura store partite globali
+  data.meta = data.meta || {}; data.meta.matches = data.meta.matches || {};
+  (function markCurrent(){ const cur=location.pathname.split('/').pop().toLowerCase(); document.querySelectorAll('.site-nav nav a').forEach(a=>{ if(a.getAttribute('href').toLowerCase()===cur){ a.classList.add('active'); a.setAttribute('aria-current','page'); } }); })();
+  syncAllClubBudgets(data);
+  data.meta = data.meta || {};
+  data.meta.competitions = data.meta.competitions || {}; // store per-competition customizations
+  const params = new URLSearchParams(location.search);
+  const type = params.get('type'); // 'division' | 'competition'
+  const id = params.get('id');
+  if(!type || !id) { document.body.innerHTML='<p>Parametri mancanti</p>'; return; }
+  let record=null; let recordTypeLabel='';
+  if(type==='division') { record = (data.divisions||[]).find(d=>d.id===id); recordTypeLabel='Divisione'; }
+  else if(type==='competition') { record = (data.competitions||[]).find(c=>c.id===id); recordTypeLabel = 'Competizione'; }
+  if(!record) {
+    // Fallback: allow viewing T-Bakery Cup even if competitions array in storage is missing it
+    if(id === 'cup_tbakery'){
+      record = { id:'cup_tbakery', name:'T-Bakery Cup', type:'cup' };
+    } else {
+      document.body.innerHTML='<p>Competizione non trovata</p>'; return;
+    }
+  }
+  const custom = data.meta.competitions[id] || { colors: ['#334','#667'], logo:'', trophy:'' };
+  data.meta.competitions[id] = custom; // ensure
+  saveData(data);
+  // Calendar state variables initialized earlier
+  // Costanti globali prima di definire funzioni che le usano
+  const DIV_MAX_GIORNATE = { 'div_a':37, 'div_b':36, 'cup_tbakery': 9 };
+  function buildHeader(){
+    const [c1,c2] = custom.colors.length? custom.colors : ['#334','#667'];
+    const gradient = `linear-gradient(110deg, ${c1}, ${c2})`;
+    const initials = record.name.split(' ').map(w=>w[0]).slice(0,3).join('');
+    const logoHtml = custom.logo ? `<img src="${custom.logo}" alt="Logo ${record.name}"/>` : initials;
+    const trophyHtml = custom.trophy ? `<img src="${custom.trophy}" alt="Trofeo"/>` : '🏆';
+      // Campione in carica: ultimo (stagione più alta) nel meta.albo per questa competizione
+    function seasonLabel(y){ return `${y}-${String(y+1).slice(2)}`; }
+    let champClub = null; let champSeason = null; const alboEntries = (data.meta.albo && data.meta.albo[id]) || [];
+    if(alboEntries.length){ const last = alboEntries.reduce((acc,cur)=> cur.season> (acc?.season??-Infinity) ? cur : acc, null); if(last){ champSeason = last.season; champClub = data.clubs.find(c=>c.id===last.clubId); } }
+    let champHTML;
+    if(champClub){
+      champHTML = `<div class='champ-label'>CAMPIONE IN CARICA</div><div class='champ-name'>${champClub.name}</div><div class='champ-season-line'>${seasonLabel(champSeason)}</div>`;
+    } else {
+      champHTML = `<div class='champ-label'>CAMPIONE IN CARICA</div><div class='champ-name' style='opacity:.6;'>-</div>`;
+    }
+    const h = document.getElementById('compHeader');
+    h.innerHTML = `<section class='comp-hero hero' style='background:${gradient};'>`+
+      `<div class='comp-hero-inner'>`+
+        `<div class='comp-logo-box'>${logoHtml}</div>`+
+        `<div class='comp-title-wrap'><h1>${record.name}</h1>`+
+          `<div class='champ-box' id='champBox' aria-live='polite'>${champHTML}</div>`+
+        `</div>`+
+      `</div>`+
+      `<div class='comp-trophy-box' aria-hidden='false'>${trophyHtml}</div>`+
+        `<button id='editCompBtn' class='comp-edit-btn' aria-label='Modifica competizione' title='Modifica competizione'>✎</button>`+
+    `</section>`;
+    document.getElementById('editCompBtn').addEventListener('click', openEditCompetitionModal);
+  // Apply theme vars for tables
+  const rootMain = document.querySelector('main');
+  if(rootMain){ rootMain.style.setProperty('--comp-col1', c1); rootMain.style.setProperty('--comp-col2', c2); }
+  }
+  buildHeader();
+  // If this is the T-Bakery Cup page, prepare the cup toggle button slot early so it's visible even with empty standings
+  if(id === 'cup_tbakery'){
+    const pa = document.querySelector('#standingsSection .panel-head-flex .panel-actions');
+    if(pa && !document.getElementById('cupToggleBtn')){
+      const b = document.createElement('button'); b.id='cupToggleBtn'; b.className='cup-toggle-btn'; b.textContent='Classifica ↔ Tabellone'; b.title='Mostra tabellone a eliminazione diretta';
+      b.addEventListener('click', ()=> { toggleCupView(); });
+      // prepend so it's visible at the left of the actions group
+      pa.prepend(b);
+    }
+  }
+  // For divisions and cup-like competitions: show division extras (standings + calendars + leaders)
+  if(type==='division' || (type==='competition' && (record.type==='cup' || id==='cup_tbakery')) ) {
+    const pw = document.getElementById('participantsWrap'); if(pw) pw.style.display='none';
+    document.getElementById('divisionExtra').style.display='block';
+    // Initialize calendars/standings
+    try { initDivisionExtras(); } catch(e) { console.error('Error initDivisionExtras', e); }
+  }
+  function renderParticipants(){
+    const tbody = document.querySelector('#participantsTable tbody');
+    tbody.innerHTML='';
+    const clubs = (id==='cup_tbakery') ? data.clubs.filter(c=> ['div_a','div_b'].includes(c.divisionId)) : data.clubs.filter(c=>c.divisionId===id);
+    clubs.forEach(c => {
+      const [c1,c2] = c.colors||['#222','#eee'];
+      const logo = c.logo ? `<img src='${c.logo}' alt='logo'>` : `<div style='width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:${c1};color:${c2};font-weight:700;border-radius:10px;'>${c.name[0]||'?'}<div>`;
+      const rosterCount = c.roster.filter(r=>r.status==='active').length;
+      const rosterPerc = Math.min(100, Math.round(rosterCount/30*100));
+      const wagePerc = Math.min(100, Math.round((c.wageTotal||0)/110*100));
+      const budgetCls = c.budget>=300?'high': (c.budget>=120?'mid':'low');
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><a class='club-cell' href='club.html?id=${c.id}'>${logo}<span>${c.name}</span></a></td>`+
+        `<td>${rosterCount}/30<div class='mini-progress'><span style='width:${rosterPerc}%;'></span></div></td>`+
+        `<td>${c.wageTotal}/110<div class='mini-progress wage'><span style='width:${wagePerc}%;'></span></div></td>`+
+        `<td><span class='badge-budget ${budgetCls}'>${c.budget}</span></td>`;
+      tbody.appendChild(tr);
+    });
+  }
+  function openEditCompetitionModal(){
+    const root = document.getElementById('modalRoot');
+    const palette = ['#003366','#004c99','#0077b6','#0f766e','#15803d','#a21caf','#be123c','#c48c00','#111827','#6d28d9','#dc2626','#2563eb','#16a34a','#64748b'];
+    const legacyLogo = custom.logo && /^data:/i.test(custom.logo);
+    const legacyTrophy = custom.trophy && /^data:/i.test(custom.trophy);
+    root.innerHTML = `<div class='modal-overlay'><div class='modal'>
+      <h3>Modifica ${record.name}</h3>
+      <form id='editCompForm' style='display:flex;flex-direction:column;gap:10px;'>
+        <label>Path Logo <input name='logoPath' placeholder='media/logo_comp.webp' value='${legacyLogo?"":(custom.logo||"")}'></label>
+        <label>Path Trofeo <input name='trophyPath' placeholder='media/trophy_comp.webp' value='${legacyTrophy?"":(custom.trophy||"")}'></label>
+        ${(legacyLogo||legacyTrophy)?`<div style='background:#fff3cd;color:#7c5e00;padding:6px 8px;border-radius:6px;font-size:11px;margin-bottom:2px;'>Rilevati dataURL legacy: sostituisci con file statici in media/.</div>`:''}
+        <small style='display:block;margin:-4px 0 4px;font-size:11px;color:#555;'>Inserisci percorsi relativi ai file statici (cartella media/). Esempio: media/superleague.webp</small>
+        <div>
+          <strong style='font-size:12px;'>Colori</strong>
+          <div style='display:flex;flex-direction:column;gap:6px;margin-top:4px;'>
+            <div style='display:flex;align-items:center;gap:12px;flex-wrap:wrap;'>
+              <div style='display:flex;align-items:center;gap:6px;'>
+                <label style='display:flex;flex-direction:column;font-size:11px;'>Primario
+                  <input type='color' id='compColor1' value='${(custom.colors&&custom.colors[0])||'#334'}' style='padding:0;width:46px;height:32px;border:none;background:transparent;'>
+                </label>
+                <input id='compHex1' value='${(custom.colors&&custom.colors[0])||'#334'}' maxlength='9' style='width:80px;font-size:12px;padding:4px 6px;' aria-label='HEX primario'>
+                <button type='button' id='pickComp1' class='btn-sm btn-outline' style='font-size:11px;'>Contagocce</button>
+              </div>
+              <div style='display:flex;align-items:center;gap:6px;'>
+                <label style='display:flex;flex-direction:column;font-size:11px;'>Secondario
+                  <input type='color' id='compColor2' value='${(custom.colors&&custom.colors[1])|| (custom.colors&&custom.colors[0]) || '#667'}' style='padding:0;width:46px;height:32px;border:none;background:transparent;'>
+                </label>
+                <input id='compHex2' value='${(custom.colors&&custom.colors[1])|| (custom.colors&&custom.colors[0]) || '#667'}' maxlength='9' style='width:80px;font-size:12px;padding:4px 6px;' aria-label='HEX secondario'>
+                <button type='button' id='pickComp2' class='btn-sm btn-outline' style='font-size:11px;'>Contagocce</button>
+              </div>
+            </div>
+            <span style='font-size:11px;color:#555;'>Oppure scegli dalla palette rapida (max 2)</span>
+            <div class='color-picker-grid' id='colorGrid'></div>
+          </div>
+        </div>
+        <div style='display:flex; gap:8px; justify-content:flex-end; margin-top:8px;'>
+          <button type='button' id='cancelCompEdit' class='btn-outline'>Annulla</button>
+          <button type='submit'>Salva</button>
+        </div>
+      </form>
+    </div></div>`;
+    const grid = document.getElementById('colorGrid');
+    let sel = [...(custom.colors||[])];
+    const ci1 = document.getElementById('compColor1');
+    const ci2 = document.getElementById('compColor2');
+    const hx1 = document.getElementById('compHex1');
+    const hx2 = document.getElementById('compHex2');
+    function normalizeHex(v){ v=v.trim(); if(!v) return ''; if(!v.startsWith('#')) v='#'+v; return /^#([0-9a-fA-F]{3,8})$/.test(v)?v:''; }
+    function renderSwatches(){
+      grid.innerHTML='';
+      palette.forEach(col => { const div=document.createElement('div'); div.className='color-swatch'+(sel.includes(col)?' selected':''); div.style.background=col; div.tabIndex=0; div.setAttribute('role','button'); div.addEventListener('click',()=>{ if(sel.includes(col)){ sel=sel.filter(c=>c!==col); } else { if(sel.length<2) sel.push(col); else sel[1]=col; } if(sel[0]) { ci1.value=sel[0]; hx1.value=sel[0]; } if(sel[1]) { ci2.value=sel[1]; hx2.value=sel[1]; } renderSwatches(); }); div.addEventListener('keydown',e=>{ if(['Enter',' '].includes(e.key)){ e.preventDefault(); div.click(); }}); grid.appendChild(div); });
+    }
+    renderSwatches();
+    function syncFromPickers(){ sel[0]=ci1.value; sel[1]=ci2.value; renderSwatches(); }
+    ci1.addEventListener('input', ()=> { hx1.value=ci1.value; syncFromPickers(); });
+    ci2.addEventListener('input', ()=> { hx2.value=ci2.value; syncFromPickers(); });
+    hx1.addEventListener('change', ()=> { const v=normalizeHex(hx1.value); if(v){ ci1.value=v; syncFromPickers(); } else { hx1.value=ci1.value; } });
+    hx2.addEventListener('change', ()=> { const v=normalizeHex(hx2.value); if(v){ ci2.value=v; syncFromPickers(); } else { hx2.value=ci2.value; } });
+    function attachEye(btnId, inputColor, inputHex, idx){ const btn=document.getElementById(btnId); if(!('EyeDropper' in window)){ btn.style.display='none'; return; } btn.addEventListener('click', async ()=> { try { const eye=new EyeDropper(); const res=await eye.open(); inputColor.value=res.sRGBHex; inputHex.value=res.sRGBHex; sel[idx]=res.sRGBHex; if(idx===0 && sel.length===1) sel[1]=ci2.value; if(idx===1 && sel.length===0) sel[0]=ci1.value; renderSwatches(); } catch(e){} }); }
+    attachEye('pickComp1', ci1, hx1, 0);
+    attachEye('pickComp2', ci2, hx2, 1);
+    document.getElementById('cancelCompEdit').addEventListener('click', ()=> root.innerHTML='');
+    document.getElementById('editCompForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      // Aggiorna array colori da picker (garantisce 2 elementi se disponibili)
+      sel[0] = ci1.value; sel[1] = ci2.value;
+      if(sel.length) custom.colors = sel.slice(0,2);
+      const lp = fd.get('logoPath').trim();
+      const tp = fd.get('trophyPath').trim();
+      if(lp) custom.logo = lp; else if(!/^data:/i.test(custom.logo)) custom.logo='';
+      if(tp) custom.trophy = tp; else if(!/^data:/i.test(custom.trophy)) custom.trophy='';
+  saveData(data);
+  root.innerHTML='';
+  buildHeader();
+  // participants panel intentionally not rendered
+  // Re-sync heights and recolor (header already sets vars)
+  syncHeights();
+    });
+  }
+  // ======= Calendario + Classifica =======
+  function expectedClubCount(){
+  // Prefer real club objects; for cup_tbakery include both divisions
+  const realClubs = (id==='cup_tbakery') ? data.clubs.filter(c=> ['div_a','div_b'].includes(c.divisionId)) : data.clubs.filter(c=> c.divisionId===id);
+  const real = realClubs.length;
+  if(real) return real;
+    if(record && Array.isArray(record.prizes) && record.prizes.length) return record.prizes.length;
+    return 0;
+  }
+  function initDivisionExtras(){
+    try {
+  const editStandingsBtnEl = document.getElementById('editStandingsBtn'); if(editStandingsBtnEl) editStandingsBtnEl.addEventListener('click', openEditStandingsModal);
+      ensureScheduleStructure();
+  renderCalendarsPair();
+  renderStandings();
+  // Ensure cup toggle button is wired after render (renderStandings may recreate header/actions)
+  try{
+    const cb = document.getElementById('cupToggleBtn');
+    if(cb){
+      cb.type = 'button';
+      // use a stable handler stored on window so we can remove/re-add safely
+      if(window.__cupToggleHandler__) cb.removeEventListener('click', window.__cupToggleHandler__);
+      window.__cupToggleHandler__ = function(ev){ ev.preventDefault(); toggleCupView(); };
+      cb.addEventListener('click', window.__cupToggleHandler__);
+      cb.style.pointerEvents = 'auto';
+    }
+  }catch(e){/* non-critico */}
+  // Render mini leaderboards (goals, assists, clean sheets, appearances)
+  try{ renderLeaders(); }catch(e){ console.error('Error rendering leaders', e); }
+    } catch(e){
+      console.error('Init error', e);
+      const extra = document.getElementById('divisionExtra');
+      if(extra) extra.insertAdjacentHTML('beforeend', `<div class='empty-hint' style='margin-top:10px;border-color:#f87171;color:#991b1b;'>Errore inizializzazione: ${e.message}</div>`);
+    }
+  }
+
+  // Aggregate matches for this competition and compute top players
+  // === LOGICA RISCRITTA: costruisce mappa playerId -> clubId ORIG dai roster ===
+  function computeLeaders(){
+    const compMatches = Object.values(data.meta.matches||{}).filter(m=> m && m.compId===id);
+    const players = new Map(); // playerId -> { name, goals, assists, clean, appearances, clubId }
+    
+    // === STEP 1: Costruisci mappa playerId -> Set di clubId dove è ORIG ===
+    // Un giocatore è ORIG in un club se nel roster di quel club ha original === true
+    // Un giocatore è DUP in un club se nel roster di quel club ha original === false
+    const playerOrigClubs = new Map(); // playerId -> Set<clubId> (tutti i club dove è/era ORIG)
+    const playerDupClubs = new Map(); // playerId -> Set<clubId> (tutti i club dove è/era DUP)
+    
+    // Scansiona tutti i roster per trovare dove ogni giocatore è ORIG o DUP
+    (data.clubs || []).forEach(club => {
+      (club.roster || []).forEach(entry => {
+        if(!entry || !entry.playerId) return;
+        const pid = entry.playerId;
+        if(entry.original === true) {
+          if(!playerOrigClubs.has(pid)) playerOrigClubs.set(pid, new Set());
+          playerOrigClubs.get(pid).add(club.id);
+        } else if(entry.original === false) {
+          if(!playerDupClubs.has(pid)) playerDupClubs.set(pid, new Set());
+          playerDupClubs.get(pid).add(club.id);
+        }
+      });
+    });
+    
+    // Per i giocatori che hanno lasciato (non più nel roster), cerca nella history
+    // E anche per completare le info dei giocatori attuali
+    (data.players || []).forEach(player => {
+      if(!player || !player.id) return;
+      const pid = player.id;
+      const history = player.history || [];
+      
+      // Ordina la history per data per prendere il PRIMO club come ORIG
+      const sortedHistory = [...history].filter(h => h && h.clubId).sort((a, b) => {
+        const dateA = a.date || '';
+        const dateB = b.date || '';
+        return dateA.localeCompare(dateB);
+      });
+      
+      // Flag per tracciare se abbiamo già trovato un club ORIG per questo giocatore
+      let foundOrigClub = playerOrigClubs.has(pid) && playerOrigClubs.get(pid).size > 0;
+      
+      for(const h of sortedHistory) {
+        // Se è un join_club con original=true o originalQuote, potrebbe essere ORIG
+        if((h.type === 'join_club' || h.type === 'original_promotion') && (h.original === true || h.originalQuote != null)) {
+          if(!foundOrigClub) {
+            // Primo club ORIG trovato per questo giocatore
+            if(!playerOrigClubs.has(pid)) playerOrigClubs.set(pid, new Set());
+            playerOrigClubs.get(pid).add(h.clubId);
+            foundOrigClub = true;
+          } else {
+            // Abbiamo già un ORIG: questo è un DUP (caso Guendouzi - leave_league crea join_club sintetici per entrambi i club)
+            if(!playerDupClubs.has(pid)) playerDupClubs.set(pid, new Set());
+            playerDupClubs.get(pid).add(h.clubId);
+          }
+        }
+        // Se è un join_club SENZA original=true e SENZA originalQuote, è un DUP per quel club
+        else if((h.type === 'join_club') && h.original !== true && h.originalQuote == null) {
+          if(!playerDupClubs.has(pid)) playerDupClubs.set(pid, new Set());
+          playerDupClubs.get(pid).add(h.clubId);
+        }
+      }
+    });
+    
+    console.log('[computeLeaders] players with ORIG info:', playerOrigClubs.size, 'players with DUP info:', playerDupClubs.size);
+    
+    // === STEP 2: Processa le partite ===
+    let countedStats = 0;
+    let skippedDup = 0;
+    
+    // Mappa per tracciare il primo club in cui ogni giocatore appare (fallback per giocatori senza info ORIG/DUP)
+    const playerFirstSeenClub = new Map(); // playerId -> clubId (primo club in cui appare cronologicamente)
+    
+    // Ordina le partite per data per garantire ordine cronologico
+    const sortedMatches = [...compMatches].sort((a, b) => {
+      const dateA = a.date || a.id || '';
+      const dateB = b.date || b.id || '';
+      return dateA.localeCompare(dateB);
+    });
+    
+    sortedMatches.forEach(m => {
+      if(!m || !m.lineups) return;
+      
+      ['home','away'].forEach(side => {
+        const lu = m.lineups[side]; 
+        if(!lu) return;
+        
+        // Il club che sta giocando in questo lato della partita
+        const matchClubId = side === 'home' ? m.homeClubId : m.awayClubId;
+        
+        const processSlot = (slot) => {
+          if(!slot || !slot.playerId) return;
+          const pid = slot.playerId;
+          
+          // REGOLA 1: Salta se questo club è nella lista DUP del giocatore
+          const dupClubs = playerDupClubs.get(pid);
+          if(dupClubs && dupClubs.has(matchClubId)) {
+            skippedDup++;
+            return; // È un DUP per questo club
+          }
+          
+          // REGOLA 2: Se il giocatore non ha info ORIG/DUP, usa il primo club in cui appare
+          const origClubs = playerOrigClubs.get(pid);
+          const hasOrigInfo = origClubs && origClubs.size > 0;
+          const hasDupInfo = dupClubs && dupClubs.size > 0;
+          
+          if(!hasOrigInfo && !hasDupInfo) {
+            // Nessuna info: usiamo il primo club visto come "ORIG" e gli altri come "DUP"
+            if(!playerFirstSeenClub.has(pid)) {
+              playerFirstSeenClub.set(pid, matchClubId);
+            } else if(playerFirstSeenClub.get(pid) !== matchClubId) {
+              // Questo giocatore appare con un club diverso dal primo: lo consideriamo DUP
+              skippedDup++;
+              return;
+            }
+          }
+          
+          // Non è un DUP -> conta le statistiche
+          const firstOrigClub = hasOrigInfo ? origClubs.values().next().value : (playerFirstSeenClub.get(pid) || matchClubId);
+          
+          const p = players.get(pid) || { 
+            name: (data.players.find(pl=>pl.id===pid)?.name)||'?', 
+            goals:0, assists:0, clean:0, appearances:0, 
+            clubId: firstOrigClub
+          };
+          
+          if(slot.aVoto === true) {
+            p.appearances += 1;
+            const b = slot.bonuses || {};
+            if(b.gol) p.goals += Number(b.gol) || 0;
+            if(b.assist) p.assists += Number(b.assist) || 0;
+            if(b.reteInv) p.clean += Number(b.reteInv) || 0;
+            countedStats++;
+          }
+          players.set(pid, p);
+        };
+        
+        // Processa starters e bench
+        (lu.starters || []).forEach(processSlot);
+        (lu.bench || []).forEach(processSlot);
+      });
+    });
+    
+    console.log('[computeLeaders] stats counted:', countedStats, 'skipped DUP:', skippedDup, 'players:', players.size);
+    return players;
+  }
+
+  function renderLeaders(){
+    const players = computeLeaders();
+    // Helper to pick top N
+    function topNBy(key, n=10){ return [...players.entries()].map(([id,p])=> ({ id, name:p.name, val: p[key]||0 })).filter(x=> x.val>0 ).sort((a,b)=> b.val - a.val || a.name.localeCompare(b.name)).slice(0,n); }
+    const goals = topNBy('goals',10);
+    const assists = topNBy('assists',10);
+    const clean = topNBy('clean',10);
+    const apps = topNBy('appearances',10);
+
+    // Helpers: club logo cell for a player and player name cell
+    function clubLogoForPlayer(pid){
+      const player = data.players.find(p=> p.id===pid);
+      if(!player) return '';
+      // Prefer the club recorded while computing leaders for this competition
+      const compPlayer = players.get(pid);
+      let club = null;
+      if(compPlayer && compPlayer.clubId) club = data.clubs.find(c=> c.id === compPlayer.clubId) || null;
+      // Fallback: current roster lookup (legacy behavior)
+      if(!club) club = data.clubs.find(c=> (c.roster||[]).some(r=> r.playerId===pid));
+      if(!club) return '';
+      if(club.logo) return `<span class='club-logo-mini'><img src='${club.logo}' alt='${club.name}' /></span>`;
+      const col=(club.colors&&club.colors[0])||'#334';
+      return `<span class='club-logo-mini'><span class='logo-fallback' style='background:${col}'>${club.name[0]||'?'}</span></span>`;
+    }
+  function playerNameForPlayer(pid){ const p = data.players.find(pp=> pp.id===pid); return p? playerLinkHTML(pid, p.name, { data }): '?'; }
+
+    function fillTable(containerId, arr){ const tbody = document.querySelector(`#${containerId} tbody`); if(!tbody) return; tbody.innerHTML=''; for(let i=0;i<10;i++){ const row = arr[i]; if(row){ const clubCell = clubLogoForPlayer(row.id); const playerName = playerNameForPlayer(row.id); const r = `<tr><td class='rank'>${i+1}</td><td class='club-col'>${clubCell}</td><td class='player'>${playerName}</td><td class='count'>${row.val}</td></tr>`; tbody.insertAdjacentHTML('beforeend', r); } else { tbody.insertAdjacentHTML('beforeend', `<tr><td class='rank'>${i+1}</td><td class='club-col'>-</td><td class='player'>-</td><td class='count'>-</td></tr>`); } } }
+
+    fillTable('leader-goals', goals);
+    fillTable('leader-assists', assists);
+    fillTable('leader-clean', clean);
+    fillTable('leader-appearances', apps);
+  }
+
+  // Build standings automatically from recorded match results (data.meta.matches and compMeta.schedule)
+  function computeStandingsFromMatches(){
+    const compMeta = ensureCompetitionDataStruct();
+    // Initialize map of clubId -> stats
+  // For T-Bakery Cup include all 14 clubs across divisions
+  const clubs = (id==='cup_tbakery') ? data.clubs.filter(c=> ['div_a','div_b'].includes(c.divisionId)) : data.clubs.filter(c=> c.divisionId===id);
+  const stats = new Map();
+  clubs.forEach(c=> stats.set(c.id, { clubId: c.id, g:0, v:0, n:0, p:0, gf:0, gs:0, pts:0, ptTotal:0 }));
+
+    // Helper to register a match result
+    function applyMatchResult(homeId, awayId, homeScore, awayScore){
+      if(homeId==null || awayId==null) return;
+      if(homeScore==null || awayScore==null) return; // ignore unplayed
+      if(!stats.has(homeId)) stats.set(homeId, { clubId: homeId, g:0, v:0, n:0, p:0, gf:0, gs:0, pts:0 });
+      if(!stats.has(awayId)) stats.set(awayId, { clubId: awayId, g:0, v:0, n:0, p:0, gf:0, gs:0, pts:0 });
+      const h = stats.get(homeId); const a = stats.get(awayId);
+      h.g += 1; a.g += 1;
+      h.gf += Number(homeScore)||0; h.gs += Number(awayScore)||0;
+      a.gf += Number(awayScore)||0; a.gs += Number(homeScore)||0;
+      if(Number(homeScore) > Number(awayScore)){
+        h.v += 1; a.p += 1; h.pts += 3;
+      } else if(Number(homeScore) < Number(awayScore)){
+        a.v += 1; h.p += 1; a.pts += 3;
+      } else {
+        h.n += 1; a.n += 1; h.pts += 1; a.pts += 1;
+      }
+    }
+
+    // 1) iterate over compiled matches in data.meta.matches for this competition
+    // Use a seen set to avoid double-counting the same fixture when it appears both
+    // in data.meta.matches and in compMeta.schedule (the schedule is the same, shown twice)
+    const seen = new Set();
+    const allMatches = Object.values(data.meta.matches||{}).filter(m=> m && m.compId===id);
+    allMatches.forEach(m => {
+      const homeId = m.homeClubId; const awayId = m.awayClubId;
+      let homeScore = null; let awayScore = null;
+      if(m.goals && (m.goals.home!=null || m.goals.away!=null)){
+        homeScore = m.goals.home; awayScore = m.goals.away;
+      } else if(m.homeScore!=null || m.awayScore!=null){
+        homeScore = m.homeScore; awayScore = m.awayScore;
+      }
+      // build a stable key: prefer giornata+index when available (renderOneCalendar sets these)
+      const key = (m.giornata!=null && m.giornataIndex!=null) ? `${m.giornata}|${m.giornataIndex}|${homeId}|${awayId}` : `${homeId}|${awayId}|${m.date||m.id||''}`;
+  if(seen.has(key)) return;
+  seen.add(key);
+  // accumulate league stats
+  applyMatchResult(homeId, awayId, homeScore, awayScore);
+  // accumulate fantasy match points if available (match.points computed in match.html)
+  const homePts = (m.points && m.points.home!=null) ? Number(m.points.home) : null;
+  const awayPts = (m.points && m.points.away!=null) ? Number(m.points.away) : null;
+  if(homePts!=null){ if(!stats.has(homeId)) stats.set(homeId, { clubId: homeId, g:0, v:0, n:0, p:0, gf:0, gs:0, pts:0, ptTotal:0 }); stats.get(homeId).ptTotal += homePts; }
+  if(awayPts!=null){ if(!stats.has(awayId)) stats.set(awayId, { clubId: awayId, g:0, v:0, n:0, p:0, gf:0, gs:0, pts:0, ptTotal:0 }); stats.get(awayId).ptTotal += awayPts; }
+    });
+
+    // 2) scan compMeta.schedule entries but skip any fixture we've already applied
+    const comp = compMeta;
+    Object.keys(comp.schedule||{}).forEach(g => {
+      (comp.schedule[g]||[]).forEach((entry, idx) => {
+        if(!entry) return;
+        const homeId = entry.homeClubId; const awayId = entry.awayClubId;
+        const homeScore = (entry.homeScore!=null) ? entry.homeScore : null;
+        const awayScore = (entry.awayScore!=null) ? entry.awayScore : null;
+  const key = `${g}|${idx}|${homeId}|${awayId}`;
+  if(seen.has(key)) return; // already counted from data.meta.matches
+  seen.add(key);
+  applyMatchResult(homeId, awayId, homeScore, awayScore);
+  // schedule entries usually don't carry per-match fantasy points; if they do use fields homePoints/awayPoints
+  const homePts = (entry.homePoints!=null) ? Number(entry.homePoints) : ((entry.points && entry.points.home!=null) ? Number(entry.points.home) : null);
+  const awayPts = (entry.awayPoints!=null) ? Number(entry.awayPoints) : ((entry.points && entry.points.away!=null) ? Number(entry.points.away) : null);
+  if(homePts!=null){ if(!stats.has(homeId)) stats.set(homeId, { clubId: homeId, g:0, v:0, n:0, p:0, gf:0, gs:0, pts:0, ptTotal:0 }); stats.get(homeId).ptTotal += homePts; }
+  if(awayPts!=null){ if(!stats.has(awayId)) stats.set(awayId, { clubId: awayId, g:0, v:0, n:0, p:0, gf:0, gs:0, pts:0, ptTotal:0 }); stats.get(awayId).ptTotal += awayPts; }
+      });
+    });
+
+    // Build array for standings
+  const arr = Array.from(stats.values()).map(s => ({ ...s, dr: (s.gf - s.gs) }));
+    // Sort by pts desc, then dr desc, then gf desc, then name
+    arr.sort((A,B)=> {
+    // Primary: league points (Pt)
+    if(B.pts !== A.pts) return B.pts - A.pts;
+    // Tie-break 1: Pt Totali (fantasy points sum) if available
+    const ptA = (A.ptTotal!=null)? Number(A.ptTotal) : 0;
+    const ptB = (B.ptTotal!=null)? Number(B.ptTotal) : 0;
+    if(Math.abs(ptB - ptA) > 1e-9) return ptB - ptA;
+    // Tie-break 2: goal difference (DR)
+    const drA = A.dr || (A.gf - A.gs); const drB = B.dr || (B.gf - B.gs);
+    if(drB !== drA) return drB - drA;
+    // Tie-break 3: goals for (GF)
+    if(B.gf !== A.gf) return B.gf - A.gf;
+    // Final: alphabetical by club name
+    const ca = data.clubs.find(c=> c.id===A.clubId); const cb = data.clubs.find(c=> c.id===B.clubId);
+    const na = ca? ca.name : ''; const nb = cb? cb.name : '';
+    return na.localeCompare(nb);
+    });
+    return arr;
+  }
+  function ensureCompetitionDataStruct(){
+    const compMeta = data.meta.competitions[id];
+    compMeta.schedule = compMeta.schedule || {}; // { giornata: [ {homeClubId,awayClubId,homeScore,awayScore,date,time} ] }
+  compMeta.scheduleDates = compMeta.scheduleDates || {}; // { giornata: 'YYYY-MM-DD' }
+    // For cup_tbakery define the 9 giornate titles and number of matches per giornata
+    if(id === 'cup_tbakery' && !compMeta.scheduleConfig){
+      compMeta.scheduleConfig = [
+        { title: 'Giornata 1', matches: 7 },
+        { title: 'Giornata 2', matches: 7 },
+        { title: 'Giornata 3', matches: 7 },
+        { title: 'Giornata 4', matches: 7 },
+        { title: 'Quarti di finale (andata)', matches: 4 },
+        { title: 'Quarti di finale (ritorno)', matches: 4 },
+        { title: 'Semifinale (andata)', matches: 2 },
+        { title: 'Semifinale (ritorno)', matches: 2 },
+        { title: 'Finale', matches: 1 }
+      ];
+    }
+    if(!Array.isArray(compMeta.standings) || !compMeta.standings.length){
+      // For T-Bakery Cup include all clubs from both divisions
+      const clubs = (id==='cup_tbakery') ? data.clubs.filter(c=> ['div_a','div_b'].includes(c.divisionId)) : data.clubs.filter(c=> c.divisionId===id);
+      compMeta.standings = clubs.map(c=> ({ clubId:c.id, g:0,v:0,n:0,p:0,gf:0,gs:0,pts:0 }));
+    }
+  // Lineups opzionale (legacy) – previene errori se funzioni residue lo richiamano
+  if(!compMeta.lineups) compMeta.lineups = {};
+    return compMeta;
+  }
+  function ensureScheduleStructure(){
+    const compMeta = ensureCompetitionDataStruct();
+  const maxG = (compMeta.scheduleConfig && compMeta.scheduleConfig.length) ? compMeta.scheduleConfig.length : (DIV_MAX_GIORNATE[id] || 37);
+    for(let g=1; g<=maxG; g++) if(!Array.isArray(compMeta.schedule[g])) compMeta.schedule[g]=[];
+    saveData(data);
+  }
+  function renderCalendarsPair(){
+    const compMeta = ensureCompetitionDataStruct();
+    const maxG = (compMeta.scheduleConfig && compMeta.scheduleConfig.length) ? compMeta.scheduleConfig.length : (DIV_MAX_GIORNATE[id] || 37);
+  const clubs = (id==='cup_tbakery') ? data.clubs.filter(c=> ['div_a','div_b'].includes(c.divisionId)) : data.clubs.filter(c=> c.divisionId===id);
+    // Determine last giornata with at least one result (both scores not null)
+    let lastPlayed = null;
+    for(let g=1; g<=maxG; g++){
+      const list = compMeta.schedule[g];
+      if(Array.isArray(list) && list.some(m=> m && m.homeScore!=null && m.awayScore!=null)) lastPlayed = g;
+    }
+    const next = (lastPlayed!=null && lastPlayed<maxG) ? lastPlayed+1 : (lastPlayed==null?1: (lastPlayed>=maxG?maxG:lastPlayed+1));
+    if(!manualKeepStates){
+      if(stateLastView==null || stateLastView>maxG) stateLastView = lastPlayed || 1;
+      if(stateNextView==null || stateNextView>maxG) stateNextView = next;
+      // Se la giornata salvata è diventata l'ultima giocata aggiorna la vista ultima
+      if(lastPlayed && stateLastView!==lastPlayed) stateLastView = lastPlayed; // manteniamo ultima coerente
+      // Prossima coerente
+      if(stateNextView!==next) stateNextView = next;
+    }
+    manualKeepStates = false;
+  // Determine matches per giornata from scheduleConfig when available
+  const matchesForLast = (compMeta.scheduleConfig && compMeta.scheduleConfig[stateLastView-1]) ? compMeta.scheduleConfig[stateLastView-1].matches : ((id==='cup_tbakery') ? 7 : (id==='div_a'?4:(id==='div_b'?3:6)));
+  const matchesForNext = (compMeta.scheduleConfig && compMeta.scheduleConfig[stateNextView-1]) ? compMeta.scheduleConfig[stateNextView-1].matches : ((id==='cup_tbakery') ? 7 : (id==='div_a'?4:(id==='div_b'?3:6)));
+  renderOneCalendar('last', stateLastView, matchesForLast, clubs, compMeta, maxG, lastPlayed);
+  renderOneCalendar('next', stateNextView, matchesForNext, clubs, compMeta, maxG, lastPlayed);
+  const editNextBtn = document.getElementById('editNextBtn');
+  if(editNextBtn){ editNextBtn.disabled = false; editNextBtn.onclick = () => { openEditDayModal(stateNextView); }; }
+    // Hook nav buttons
+    const prevLast = document.getElementById('prevLastBtn');
+    const nextLast = document.getElementById('nextLastBtn');
+    const prevNext = document.getElementById('prevNextBtn');
+    const nextNext = document.getElementById('nextNextBtn');
+    if(prevLast) prevLast.onclick = ()=> { if(stateLastView>1){ stateLastView--; manualKeepStates=true; renderCalendarsPair(); } };
+    if(nextLast) nextLast.onclick = ()=> { if(stateLastView<maxG){ stateLastView++; manualKeepStates=true; renderCalendarsPair(); } };
+    if(prevNext) prevNext.onclick = ()=> { if(stateNextView>1){ stateNextView--; manualKeepStates=true; renderCalendarsPair(); } };
+    if(nextNext) nextNext.onclick = ()=> { if(stateNextView<maxG){ stateNextView++; manualKeepStates=true; renderCalendarsPair(); } };
+  syncHeights();
+  }
+  function clubLogoCell(club){
+    if(!club) return '-';
+    if(club.logo) return `<span class='club-mini'><img src='${club.logo}' alt='${club.name}' /> <span>${club.name}</span></span>`;
+    const col=(club.colors&&club.colors[0])||'#334';
+    return `<span class='club-mini'><span class='mini-logo-fallback' style='background:${col}'>${club.name[0]||'?'}${club.name.split(' ')[1]?.[0]||''}</span><span>${club.name}</span></span>`;
+  }
+  function renderOneCalendar(kind, giornata, matchesPerDay, clubs, compMeta, maxG, lastPlayed){
+    const tableWrap = document.getElementById(kind==='last'?'lastGiornataTable':'nextGiornataTable');
+    const metaWrap = document.getElementById(kind==='last'?'lastMeta':'nextMeta');
+    const labelEl = document.getElementById(kind==='last'?'lastLabel':'nextLabel');
+    if(!tableWrap) return;
+    if(!giornata){
+      tableWrap.innerHTML = `<div class='empty-hint'>Nessuna giornata disponibile.</div>`;
+      if(labelEl) labelEl.textContent='-';
+      if(metaWrap) metaWrap.textContent='';
+      return;
+    }
+  const list = compMeta.schedule[giornata] || [];
+    while(list.length < matchesPerDay) list.push({ homeClubId:'', awayClubId:'', homeScore:null, awayScore:null });
+    let needSave=false;
+    const rows = list.slice(0,matchesPerDay).map((m,i)=> {
+      const home = clubs.find(c=> c.id===m.homeClubId);
+      const away = clubs.find(c=> c.id===m.awayClubId);
+      const score = (m.homeScore!=null && m.awayScore!=null) ? `<strong>${m.homeScore}</strong> - <strong>${m.awayScore}</strong>` : '<span class="score-empty">-</span>';
+      let mid = '';
+      if(home && away){
+        mid = `m_${id}_${giornata}_${i}`;
+        const existing = data.meta.matches[mid];
+        const matchDate = compMeta.scheduleDates[giornata] || '';
+        if(!existing){
+          data.meta.matches[mid] = { id: mid, compId: id, giornata, giornataIndex:i, homeClubId: home.id, awayClubId: away.id, date: matchDate, goals:null, points:null, lineups:{ home:{}, away:{} } };
+          needSave=true;
+        } else {
+          // Aggiorna se club cambiati
+            if(existing.homeClubId!==home.id || existing.awayClubId!==away.id || existing.giornata!==giornata){
+              existing.homeClubId=home.id; existing.awayClubId=away.id; existing.giornata=giornata; existing.giornataIndex=i; needSave=true;
+            }
+            if(matchDate && existing.date!==matchDate){ existing.date=matchDate; needSave=true; }
+        }
+      }
+      const midAttr = mid? ` data-mid='${mid}'` : '';
+      return `<tr${midAttr}><td>${i+1}</td><td class='col-home'>${clubLogoCell(home)}</td><td class='col-score'>${score}</td><td class='col-away'>${clubLogoCell(away)}</td></tr>`; }).join('');
+  tableWrap.innerHTML = `<table class='schedule-table' aria-label='${kind==='last'?'Ultima':'Prossima'} giornata'><thead><tr><th>#</th><th class='col-home'>Casa</th><th class='col-score'>Risultato</th><th class='col-away'>Trasferta</th></tr></thead><tbody>${rows}</tbody></table>`;
+    if(needSave) saveData(data);
+    // Click su riga per aprire match se completo
+    tableWrap.querySelectorAll('tbody tr[data-mid]').forEach(tr=> {
+      tr.style.cursor='pointer';
+      tr.addEventListener('click', ()=> { const mid=tr.getAttribute('data-mid'); if(mid) window.location.href = `match.html?mid=${mid}`; });
+    });
+    const d = compMeta.scheduleDates[giornata] || '';
+  // Show configured title for the giornata when available
+  const title = (compMeta.scheduleConfig && compMeta.scheduleConfig[giornata-1] && compMeta.scheduleConfig[giornata-1].title) ? compMeta.scheduleConfig[giornata-1].title : `Giornata ${giornata}`;
+  if(labelEl) labelEl.textContent = `${title} / ${maxG}`;
+    if(metaWrap) metaWrap.textContent = (d? `Data: ${d}` : (kind==='last' && giornata===lastPlayed ? 'Ultima giocata' : '')); 
+  }
+  function openEditDayModal(giornata){
+    const compMeta = ensureCompetitionDataStruct();
+    // For T-Bakery Cup the participants are both divisions
+    const clubs = (id==='cup_tbakery') ? data.clubs.filter(c=> ['div_a','div_b'].includes(c.divisionId)) : data.clubs.filter(c=> c.divisionId===id);
+    if(clubs.length<2){ uiAlert('Servono almeno 2 club.'); return; }
+    // matches per day: cup uses 7 (14 clubs -> 7 matches); divisions have their own counts
+  const matchesPerDay = (compMeta.scheduleConfig && compMeta.scheduleConfig[giornata-1]) ? compMeta.scheduleConfig[giornata-1].matches : ((id==='cup_tbakery') ? 7 : (id==='div_a' ? 4 : (id==='div_b' ? 3 : 6))); // dinamico
+    const list = compMeta.schedule[giornata] || [];
+    while(list.length < matchesPerDay) list.push({ homeClubId:'', awayClubId:'', homeScore:null, awayScore:null, date:'', time:'' });
+    function buildSelect(name, sel){
+      // allow empty selection ("-") so users can delete a match by clearing both selects
+      return `<select name='${name}'>`+
+        `<option value=''>-</option>`+
+        clubs.map(c=> `<option value='${c.id}' ${c.id===sel? 'selected':''}>${c.name}</option>`).join('')+
+      `</select>`;
+    }
+    const rows = list.slice(0,matchesPerDay).map((m,i)=> `<tr>
+      <td>${buildSelect('home_'+i, m.homeClubId)}</td>
+      <td>${buildSelect('away_'+i, m.awayClubId)}</td>
+    </tr>`).join('');
+    const giornataDate = compMeta.scheduleDates[giornata] || '';
+    const body = `<form id='editDayForm' style='display:flex;flex-direction:column;gap:12px;'>
+      <div style='font-size:12px;font-weight:600;'>Giornata ${giornata}</div>
+      <label style='font-size:11px;display:flex;flex-direction:column;gap:4px;'>Data giornata
+        <input type='date' name='giornata_date' value='${giornataDate}' />
+      </label>
+      <table class='mini-edit-table'><thead><tr><th>Casa</th><th>Trasferta</th></tr></thead><tbody>${rows}</tbody></table>
+      <small style='font-size:11px;color:#555;'>I risultati sono gestiti dalle pagine partita e verranno mostrati automaticamente nelle tabelle calendario.</small>
+    </form>`;
+    const maxG = DIV_MAX_GIORNATE[id] || 37;
+    const actions = [
+      { key:'cancel', label:'Annulla', variant:'btn-outline', cancel:true },
+      { key:'save', label:'Salva' }
+    ];
+    if(giornata < maxG) actions.push({ key:'save_next', label:'Salva e prossima ▶' });
+    openCustomModal({ title:'Modifica giornata '+giornata, bodyHTML: body, actions }).whenClosed.then(res=> {
+      if(res.action!=='save' && res.action!=='save_next') return;
+      const fd = res.formData; const newMatches=[]; let ok=true; const used = new Set();
+      for(let i=0;i<matchesPerDay;i++){
+        const home = fd.get('home_'+i); const away = fd.get('away_'+i);
+        // If both empty -> this row is intentionally left blank (delete match)
+        if(!home && !away){
+          newMatches.push({ homeClubId:'', awayClubId:'', homeScore: null, awayScore: null });
+          continue;
+        }
+        // If one is empty or same team selected -> invalid
+        if(!home || !away || home===away){ ok=false; break; }
+        // Uniqueness check only for non-empty team ids
+        if(used.has(home) || used.has(away)){ ok=false; break; }
+        used.add(home); used.add(away);
+        // Results are handled by match pages; clear scores here so they are populated from match pages
+        newMatches.push({ homeClubId:home, awayClubId:away, homeScore: null, awayScore: null });
+      }
+      if(!ok){ uiAlert('Controlla selezioni: squadre diverse e ciascun club una sola volta.'); return; }
+      compMeta.schedule[giornata] = newMatches;
+      compMeta.scheduleDates[giornata] = fd.get('giornata_date') || '';
+      saveData(data); manualKeepStates=false; stateLastView=null; stateNextView=null; renderCalendarsPair(); announce('Giornata salvata');
+      if(res.action==='save_next') setTimeout(()=> openEditDayModal(giornata+1), 60);
+    });
+  }
+  function clubMini(c){ if(!c) return '<em>?</em>'; const col = (c.colors&&c.colors[0])||'#334'; const logo = c.logo? `<img src='${c.logo}' alt='${c.name}'/>` : `<span class='mini-logo-fallback' style='background:${col}'>${(c.name||'?')[0]}</span>`; return `<span class='club-mini'>${logo}<span class='n'>${c.name}</span></span>`; }
+  // (fine sezione calendario)
+  function renderStandings(){
+    const wrap = document.getElementById('standingsTableWrap'); if(!wrap) return;
+    const compMeta = ensureCompetitionDataStruct();
+    // For cup_tbakery include clubs from both divisions
+    const clubs = (id==='cup_tbakery') ? data.clubs.filter(c=> ['div_a','div_b'].includes(c.divisionId)) : data.clubs.filter(c=> c.divisionId===id);
+    // Ensure standings fallback exists (defensive in case ensureCompetitionDataStruct wasn't called)
+    if(!Array.isArray(compMeta.standings) || !compMeta.standings.length){
+      compMeta.standings = clubs.map(c=> ({ clubId:c.id, g:0,v:0,n:0,p:0,gf:0,gs:0,pts:0 }));
+      saveData(data);
+    }
+    // Prefer automatic computation from recorded match results. If no results found, fall back to stored compMeta.standings
+    let computed = computeStandingsFromMatches();
+    let sorted = [];
+    if(computed && computed.length){
+      // computed contains stats for clubs that have appeared; ensure all clubs are present
+      const existingClubIds = new Set(computed.map(x=>x.clubId));
+      const clubsMissing = clubs.filter(c=> !existingClubIds.has(c.id)).map(c=> ({ clubId:c.id, g:0,v:0,n:0,p:0,gf:0,gs:0,pts:0 }));
+      sorted = computed.concat(clubsMissing);
+    } else {
+      sorted = compMeta.standings.slice().sort((A,B)=> {
+        if(B.pts !== A.pts) return B.pts - A.pts;
+        const ptA = (A.ptTotal!=null)? Number(A.ptTotal) : 0;
+        const ptB = (B.ptTotal!=null)? Number(B.ptTotal) : 0;
+        if(Math.abs(ptB - ptA) > 1e-9) return ptB - ptA;
+        const drA = (A.gf - A.gs); const drB = (B.gf - B.gs); if(drB !== drA) return drB - drA;
+        if(B.gf !== A.gf) return B.gf - A.gf;
+        const ca = data.clubs.find(c=> c.id===A.clubId); const cb = data.clubs.find(c=> c.id===B.clubId);
+        const na = ca? ca.name : ''; const nb = cb? cb.name : '';
+        return na.localeCompare(nb);
+      });
+    }
+    const total = sorted.length;
+    // Compute whether this competition is the Bar Birsa Super League (division A)
+    const isBBSL = (id === 'div_a') || (record && record.name && /bar\s+birsa/i.test(record.name));
+  const trophySrc = (custom && custom.trophy) ? custom.trophy : 'media/BBSL_Trofeo.png';
+  const trophySmall = `<span class='pos-icon pos-trophy' title='Campione'><img src='${trophySrc}' alt='trofeo' /></span>`;
+    const moneySmall = `<span class='pos-icon pos-money' title='Premio'>💰</span>`;
+    const downSmall = `<span class='pos-icon pos-down' title='Retrocesso'>▼</span>`;
+    const upSmall = `<span class='pos-icon pos-up' title='Salita'>▲</span>`;
+  const elimSmall = `<span class='pos-icon pos-elim' title='Eliminato'>✖</span>`;
+    // Detect Mamo's B League (MBL) by name and only apply when table has 6 teams
+    const isMamos = (record && record.name && /Mamo\W*s B League|MBL|Mamo/i.test(record.name)) && total === 6;
+  const rows = sorted.map((s,i)=> {
+      const c = clubs.find(c=> c.id===s.clubId); const diff = (s.gf - s.gs); const ptTot = (s.ptTotal!=null) ? (Math.round(s.ptTotal*100)/100) : (s.pts); // Pt Totali = somma dei risultati in punti (match.points)
+      // Build classes array so we can append without overwriting (preserve cup-qual)
+      const classes = [];
+      // For T-Bakery Cup, first 8 qualify
+      if(id==='cup_tbakery' && i<8) classes.push('cup-qual');
+      // Positional classes (append) - skip these visual overrides for the cup view (we want top-8 green only)
+      if(id!=='cup_tbakery'){
+        if(i===0) classes.push('rank-top');
+        else if(i===1 || i===2) classes.push('rank-podium');
+        if(total>=3 && i>=total-2) classes.push('rank-bottom'); // retrocesse hanno priorità visiva se coincidono (caso poche squadre)
+      }
+      // Decide icon only for BBSL and for specific positions
+      let iconHtml = '';
+      if(isBBSL){
+        if(i===0) iconHtml = trophySmall;
+        else if(i===1 || i===2) iconHtml = moneySmall;
+        else if(i===6 || i===7) iconHtml = downSmall; // 7th and 8th (0-based index)
+      }
+  // Mamo's B League custom icons and classes for top 3 (only for 6-team competitions)
+      if(isMamos){
+        // override classes to use mamos-specific coloring
+        classes.length = 0;
+        if(i===0) classes.push('mamos-1');
+        else if(i===1) classes.push('mamos-2');
+        else if(i===2) classes.push('mamos-3');
+        else if(i===3) classes.push('mamos-4');
+        else if(i===4) classes.push('mamos-5');
+        else if(i===5) classes.push('mamos-6');
+        // icons: 1=trophy + up-arrow + money, 2=up-arrow + money, 3=money
+        if(i===0) iconHtml = trophySmall + upSmall + moneySmall;
+        else if(i===1) iconHtml = upSmall + moneySmall;
+        else if(i===2) iconHtml = moneySmall;
+      }
+      // For T-Bakery Cup mark top-8 with a green up-arrow icon next to the club name
+      if(id==='cup_tbakery'){
+        if(i<8) iconHtml = upSmall; // top 8 qualified
+        else iconHtml = elimSmall; // bottom 6 eliminated
+      }
+      // Build club cell as a link to the club page and append icon
+      const clubCell = c ? `<a class=\"club-link\" href=\"club.html?id=${c.id}\">${clubMini(c)}</a>${iconHtml}` : clubMini(c);
+  return `<tr class='${classes.join(' ')}'><td>${i+1}</td><td class='club-td'>${clubCell}</td><td>${s.g}</td><td>${s.v}</td><td>${s.n}</td><td>${s.p}</td><td>${s.gf}</td><td>${s.gs}</td><td>${diff}</td><td class='pts-cell'><strong>${s.pts}</strong></td><td>${ptTot}</td></tr>`; }).join('');
+  let tableClass = isMamos ? 'standings-table mamos-standings' : 'standings-table';
+  if(id==='cup_tbakery') tableClass += ' cup-standings';
+  wrap.innerHTML = `<table class='${tableClass}'><thead><tr><th>Pos</th><th>Club</th><th>G</th><th>V</th><th>N</th><th>P</th><th>GF</th><th>GS</th><th>DR</th><th>Pt</th><th>Pt Totali</th></tr></thead><tbody>${rows}</tbody></table>`;
+  syncHeights();
+  // If this is T-Bakery Cup, add the toggle button to switch to knockout bracket
+  if(id === 'cup_tbakery'){
+    const ph = document.querySelector('#standingsSection .panel-head-flex .panel-actions');
+  // Cup toggle button inserted earlier; ensure it has the right click handler in case it was created late
+  const existingBtn = document.getElementById('cupToggleBtn');
+  if(existingBtn){ existingBtn.onclick = ()=> { toggleCupView(); }; }
+  }
+  }
+
+  // Toggle and render cup bracket for T-Bakery Cup
+  let cupView = 'standings'; // or 'bracket'
+  function toggleCupView(){ cupView = (cupView==='standings') ? 'bracket' : 'standings'; renderCupView(); const btn = document.getElementById('cupToggleBtn'); if(btn) btn.textContent = (cupView==='standings')? 'Classifica ↔ Tabellone' : 'Tabellone ↔ Classifica'; }
+  function renderCupView(){
+    const wrap = document.getElementById('standingsTableWrap'); if(!wrap) return;
+    if(cupView === 'standings'){ renderStandings(); return; }
+    // Build bracket from current standings (top 8)
+    const all = computeStandingsFromMatches();
+    if(!all || !all.length){ wrap.innerHTML = `<div class='empty-hint'>Nessun risultato disponibile per generare il tabellone.</div>`; return; }
+    const sorted = all.slice().sort((A,B)=> {
+      if(B.pts !== A.pts) return B.pts - A.pts;
+      const ptA = (A.ptTotal!=null)? Number(A.ptTotal) : 0; const ptB = (B.ptTotal!=null)? Number(B.ptTotal) : 0; if(Math.abs(ptB - ptA) > 1e-9) return ptB - ptA;
+      const drA = (A.gf - A.gs); const drB = (B.gf - B.gs); if(drB !== drA) return drB - drA; if(B.gf !== A.gf) return B.gf - A.gf;
+      const ca = data.clubs.find(c=> c.id===A.clubId); const cb = data.clubs.find(c=> c.id===B.clubId); return (ca?ca.name:'').localeCompare(cb?cb.name:'');
+    });
+    const top8 = sorted.slice(0,8).map(s=> data.clubs.find(c=> c.id===s.clubId)).filter(Boolean);
+    // Prepare vertical stacked rounds
+    wrap.innerHTML = '';
+    const container = document.createElement('div'); container.className = 'cup-vertical';
+    const pairings = [ [0,7],[1,6],[2,5],[3,4] ];
+  // Quarters (no title label)
+    const qRound = document.createElement('div'); qRound.className='round';
+    pairings.forEach((p,mi)=>{
+      const a = top8[p[0]]; const b = top8[p[1]];
+      const matchBox = document.createElement('div'); matchBox.className='match-box';
+      // Desired vertical order: squadra 1, squadra 2, Risultato andata, Risultato ritorno
+      matchBox.innerHTML = `
+        <div class='team-row'><div class='logo'>${a && a.logo?`<img src='${a.logo}' alt='${a.name}'>`:`<div style='width:100%;height:100%;background:#ccc;display:flex;align-items:center;justify-content:center'>${a? a.name[0]:'-'}</div>`}</div><div class='club-name-small'>${a?escapeHtml(a.name):'-'}</div></div>
+        <div class='team-row'><div class='logo'>${b && b.logo?`<img src='${b.logo}' alt='${b.name}'>`:`<div style='width:100%;height:100%;background:#ccc;display:flex;align-items:center;justify-content:center'>${b? b.name[0]:'-'}</div>`}</div><div class='club-name-small'>${b?escapeHtml(b.name):'-'}</div></div>
+        <div class='result-block'><div class='result-line'>A: -</div><div class='result-line'>R: -</div></div>`;
+      qRound.appendChild(matchBox);
+    });
+  container.appendChild(qRound);
+  // Semifinals (no title label)
+    const sRound = document.createElement('div'); sRound.className='round';
+  const sf1box = document.createElement('div'); sf1box.className='match-box'; sf1box.innerHTML = `<div class='team-row'><div class='club-name-small'>Vincente Q1</div></div><div class='team-row'><div class='club-name-small'>Vincente Q2</div></div><div class='result-block'><div class='result-line'>A: -</div><div class='result-line'>R: -</div></div>`; sRound.appendChild(sf1box);
+  const sf2box = document.createElement('div'); sf2box.className='match-box'; sf2box.innerHTML = `<div class='team-row'><div class='club-name-small'>Vincente Q3</div></div><div class='team-row'><div class='club-name-small'>Vincente Q4</div></div><div class='result-block'><div class='result-line'>A: -</div><div class='result-line'>R: -</div></div>`; sRound.appendChild(sf2box);
+  container.appendChild(sRound);
+  // Final (no title label)
+  const fBox = document.createElement('div'); fBox.className='match-box final'; const trophyPath = 'media/T-BC_Trofeo.png'; fBox.innerHTML = `<div class='final-trophy'><div class='logo'><img src='${trophyPath}' alt='Trofeo TBC'></div></div><div class='final-label'>Vincente SF1 vs Vincente SF2</div>`; container.appendChild(fBox);
+  wrap.appendChild(container);
+  syncHeights();
+  // Adjust final box height to be double a quarter box height
+  setTimeout(()=>{ try{ adjustFinalBoxHeight(); }catch(e){} }, 40);
+  }
+
+  // connectors removed per user request
+
+  // Ensure final match-box is taller: compute quarter box height and set final to double
+  function adjustFinalBoxHeight(){
+    const wrap = document.getElementById('standingsTableWrap'); if(!wrap) return;
+    const container = wrap.querySelector('.cup-vertical'); if(!container) return;
+    const rounds = Array.from(container.querySelectorAll('.round'));
+    if(!rounds || rounds.length===0) return;
+    const quarters = rounds[0].querySelectorAll('.match-box'); if(!quarters || quarters.length===0) return;
+    const qRect = quarters[0].getBoundingClientRect();
+    const qH = qRect.height;
+    const finalBox = container.querySelector('.match-box.final');
+    if(finalBox){
+  // make final slightly larger than a quarter box (quarter height + small offset)
+  finalBox.style.minHeight = (Math.max(0, qH + 2)) + 'px';
+      finalBox.style.display = 'flex';
+      finalBox.style.alignItems = 'center';
+      finalBox.style.justifyContent = 'center';
+    }
+  }
+
+  // Re-draw connectors on resize to keep paths aligned
+  window.addEventListener('resize', ()=>{ try{ adjustFinalBoxHeight(); }catch(e){} });
+  function openEditStandingsModal(){
+    const compMeta = ensureCompetitionDataStruct();
+  const clubs = (id==='cup_tbakery') ? data.clubs.filter(c=> ['div_a','div_b'].includes(c.divisionId)) : data.clubs.filter(c=> c.divisionId===id);
+    // Merge existing stats or create fresh
+  const map = new Map(compMeta.standings.map(s=> [s.clubId, s]));
+    const rows = clubs.map(c=> { const s= map.get(c.id)|| { clubId:c.id, pts:'', g:'', v:'', n:'', p:'', gf:'', gs:'' }; return `<tr><td>${clubMini(c)}</td>
+      <td><input name='g_${c.id}' type='number' min='0' value='${s.g}'></td>
+      <td><input name='v_${c.id}' type='number' min='0' value='${s.v}'></td>
+      <td><input name='n_${c.id}' type='number' min='0' value='${s.n}'></td>
+      <td><input name='p_${c.id}' type='number' min='0' value='${s.p}'></td>
+      <td><input name='gf_${c.id}' type='number' min='0' value='${s.gf}'></td>
+      <td><input name='gs_${c.id}' type='number' min='0' value='${s.gs}'></td>
+      <td><input name='pts_${c.id}' type='number' min='0' value='${s.pts}'></td></tr>`; }).join('');
+    const body = `<form id='standingsForm' style='display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow:auto;'>
+        <table class='mini-edit-table'><thead><tr><th>Club</th><th>G</th><th>V</th><th>N</th><th>P</th><th>GF</th><th>GS</th><th>Pt</th></tr></thead><tbody>${rows}</tbody></table>
+    <small style='font-size:11px;color:#555;'>Compila i dati. "Pt Totali" nella tabella principale mostra la somma dei risultati in punti (campo <code>match.points</code>) ottenuti da ciascuna squadra nelle partite giocate.</small>
+      </form>`;
+    openCustomModal({ title:'Modifica classifica', bodyHTML: body, actions:[{ key:'cancel', label:'Annulla', variant:'btn-outline', cancel:true }, { key:'save', label:'Salva' }] }).whenClosed.then(res=> {
+      if(res.action!=='save') return;
+      const fd = res.formData; const newStandings=[];
+      clubs.forEach(c=> { const s = { clubId:c.id, g:Number(fd.get('g_'+c.id)||0), v:Number(fd.get('v_'+c.id)||0), n:Number(fd.get('n_'+c.id)||0), p:Number(fd.get('p_'+c.id)||0), gf:Number(fd.get('gf_'+c.id)||0), gs:Number(fd.get('gs_'+c.id)||0), pts:Number(fd.get('pts_'+c.id)||0) }; newStandings.push(s); });
+      compMeta.standings = newStandings; saveData(data); renderStandings(); announce('Classifica salvata');
+    });
+  }
+  function syncHeights(){
+    const standingsPanel = document.getElementById('standingsSection');
+    const nextPanel = document.getElementById('nextGiornataPanel');
+    const lastPanel = document.getElementById('lastGiornataPanel');
+    if(!standingsPanel || !nextPanel || !lastPanel) return;
+    // reset first
+    standingsPanel.style.minHeight='';
+    const totalCalHeight = nextPanel.offsetHeight + lastPanel.offsetHeight + 16; // margin between panels
+    const current = standingsPanel.offsetHeight;
+    if(totalCalHeight > current){
+      standingsPanel.style.minHeight = totalCalHeight + 'px';
+    }
+  }
+  // Avvio division extras solo ora che le variabili calendario sono dichiarate
+  if(type==='division') initDivisionExtras();
+  window.addEventListener('resize', ()=> { syncHeights(); });
+  // Listen to storage changes (other tabs or pages saving data) and refresh views
+  window.addEventListener('storage', (e)=>{
+    try{
+      if(!e || e.key!=='bbslData') return;
+      if(!e.newValue) return;
+      const parsed = JSON.parse(e.newValue);
+      if(!parsed) return;
+      data = parsed; // update runtime data reference
+      // Recompute derived views
+      buildHeader();
+      if(type==='division'){
+        try{ renderStandings(); }catch(ex){}
+        try{ renderCalendarsPair(); }catch(ex){}
+        try{ renderLeaders(); }catch(ex){}
+        try{ renderParticipants(); }catch(ex){}
+      } else {
+        // competition view: rebuild header and any dynamic bits
+        try{ renderStandings(); }catch(ex){}
+      }
+    }catch(err){ console.error('Error handling storage event', err); }
+  });
+  // Listen to same-tab updates (e.g., match.html saved and dispatched a custom event)
+  window.addEventListener('bbslDataUpdated', async (ev)=>{
+    try{
+      // reload fresh data from storage to keep runtime consistent
+      const reloaded = await initData(); if(!reloaded) return; data = reloaded;
+      // If the event provides a match id, try to avoid heavy rerenders when not relevant
+      let shouldRender = true;
+      try{
+        if(ev && ev.detail && ev.detail.mid){
+          const mid = ev.detail.mid;
+          const updatedMatch = data.meta && data.meta.matches && data.meta.matches[mid];
+          if(updatedMatch){
+            // Only rerender if the updated match belongs to the currently viewed competition/division
+            shouldRender = (updatedMatch.compId === id);
+          }
+        }
+      }catch(inner){ /* non-critical: fallback to full render */ }
+      if(!shouldRender) return;
+      // Recompute derived views
+      if(type==='division'){
+        try{ renderLeaders(); }catch(e){}
+        try{ renderCalendarsPair(); }catch(e){}
+        try{ renderStandings(); }catch(e){}
+        try{ renderParticipants(); }catch(e){}
+      } else {
+        // competition view: rebuild header and any dynamic bits
+        try{ renderStandings(); }catch(ex){}
+        try{ renderCalendarsPair(); }catch(e){}
+        try{ renderLeaders(); }catch(e){}
+      }
+    }catch(err){ console.error('Error handling bbslDataUpdated', err); }
+  });
+})();
+</script>
+<script src="src/js/back.js"></script>
+</body>
+</html>

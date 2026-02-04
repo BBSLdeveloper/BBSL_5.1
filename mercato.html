@@ -1,0 +1,2040 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<title>Mercato - BBSL</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+<header class="global-top-bar site-nav">
+  <div class="left-group">
+    <button class="back-btn" aria-label="Indietro" title="Indietro" onclick="history.back()">◀</button>
+    <div class="brand"><span class="dot"></span><span>BBSL</span></div>
+  </div>
+  <nav aria-label="Navigazione principale">
+    <a href="home.html">Home</a>
+    <a href="clubs.html">Club</a>
+    <a href="competizioni.html">Competizioni</a>
+    <a href="listone.html">Liustone</a>
+    <a href="asta.html">Asta</a>
+    <a href="mercato.html">Mercato</a>
+    <a href="albo.html">Albo d'oro</a>
+  <a href="savegame.html">Savegame</a>
+  </nav>
+</header>
+<main>
+  <section class="hero market-hero" aria-label="Intestazione Mercato" style="position:relative;margin-top:24px; --bbsl-c1:#1e3a8a; --bbsl-c2:#2563eb; background:linear-gradient(135deg,var(--bbsl-c1),var(--bbsl-c2));display:flex;align-items:flex-start;justify-content:flex-start;padding:24px 28px 22px;gap:28px;">
+    <div style="flex:1;display:flex;flex-direction:column;align-items:flex-start;">
+      <div class="mh-text" style="min-width:0;">
+        <h1 style="margin:0 0 8px;font-size:40px;line-height:1.05;color:#fff;">Mercato</h1>
+        <p class="subtitle" style="margin:0 0 14px;font-size:15px;opacity:.95;letter-spacing:.35px;color:#fff;max-width:720px;">Operazioni di mercato e giocatori che hanno lasciato il Fantacalcio</p>
+      </div>
+  <button id="addOpBtn" class="btn-ghost-white" style="display:inline-flex;align-items:center;gap:6px;font-weight:600;background:#fff;color:#111;padding:6px 12px;border-radius:9px;box-shadow:0 2px 4px rgba(0,0,0,.25);font-size:14px;height:36px;">➕ <span>Aggiungi operazione</span></button>
+    </div>
+    <div class="hero-division-logo" style="top:14px;right:14px;position:absolute; width:92px; height:92px; border:2px solid rgba(255,255,255,0.55); background:rgba(255,255,255,0.15); border-radius:20px; display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:700; color:#fff; backdrop-filter:blur(4px); overflow:hidden; box-shadow:0 4px 12px rgba(0,0,0,0.25);">
+      <img src="media/BBSL_logo_nero.png" alt="Logo BBSL" onerror="this.src='media/BBSL_Logo.png'" style="width:100%;height:100%;object-fit:contain;display:block;" />
+    </div>
+  </section>
+  <section class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2>Operazioni di mercato</h2>
+    </div>
+  <div id="pageError" role="alert" style="display:none;margin:12px 0;padding:10px 12px;border:1px solid #fca5a5;background:#fee2e2;color:#7f1d1d;border-radius:8px;font-size:13px;"></div>
+  <div id="loanDecisionsWrap" style="margin-top:16px"></div>
+    <div id="marketTableWrap" style="margin-top:12px">Caricamento...</div>
+    <div id="leaveRenewRow" style="margin-top:40px;display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap;">
+      <div id="leaveTableSection" style="flex:1 1 480px;display:none;">
+        <h2 style="margin:0 0 12px;">Giocatori che hanno lasciato il Fantacalcio</h2>
+        <div id="leaveTableWrap">Caricamento...</div>
+      </div>
+      <div id="renewTableSection" style="flex:1 1 480px;display:none;">
+        <h2 style="margin:0 0 12px;">Rinnovi</h2>
+        <div id="renewTableWrap">Caricamento...</div>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="modalRoot"></div>
+<script type="module">
+import { ensureAuth } from './src/js/auth.js';
+import { initData, saveData } from './src/js/storage.js';
+import { openCustomModal, uiAlert, uiConfirm, playerLinkHTML } from './src/js/ui.js';
+import { generateId, addFinancialTransaction, recalcClubWage } from './src/js/model.js';
+import { applyMarketOperation, reverseMarketOperation } from './src/js/market.js';
+import { rebuildCanonicalMap, migratePlayerEvents } from './src/js/storage.js';
+
+// Helper: calcola anno inizio stagione (ago-dic = anno corrente, gen-lug = anno precedente)
+function getSeasonStartYear(date) {
+  const d = date ? new Date(date) : new Date();
+  const year = d.getFullYear();
+  const month = d.getMonth();
+  return month >= 7 ? year : year - 1;
+}
+
+(async ()=>{
+  await ensureAuth();
+  // Auto-refresh when global data changes elsewhere (e.g., ORIG/DUP toggles, auctions)
+  try {
+    let __pendingReload = null;
+    window.addEventListener('bbslDataUpdated', ()=> {
+      if(__pendingReload) return;
+      __pendingReload = setTimeout(()=>{ __pendingReload=null; location.reload(); }, 200);
+    });
+  } catch(_){ }
+  const data = await initData();
+  // Colori hero: prova a prendere quelli della competizione BBSL (div_a) se presenti
+  try {
+    // Stessa logica di clubs.html: preferisci meta.competitions['div_a']
+    let c1 = null, c2 = null;
+    const metaComps = data.meta?.competitions || {};
+    let bbsl = metaComps['div_a'];
+    if(!bbsl){
+      // seconda pass: cerca nome che contiene bbsl
+      bbsl = Object.values(metaComps).find(c=> (c?.name||'').toLowerCase().includes('bbsl')) || null;
+    }
+    if(bbsl && Array.isArray(bbsl.colors) && bbsl.colors.length){
+      c1 = bbsl.colors[0];
+      c2 = bbsl.colors[1] || bbsl.colors[0];
+    }
+    // fallback se ancora null
+    if(!c1){ c1 = '#1e3a8a'; c2 = '#2563eb'; }
+    document.querySelectorAll('.market-hero').forEach(h=>{ h.style.setProperty('--bbsl-c1', c1); h.style.setProperty('--bbsl-c2', c2); });
+  } catch(e) { console.warn('Hero mercato colori fallback', e); }
+  const wrap = document.getElementById('marketTableWrap');
+  const pageError = document.getElementById('pageError');
+  const loanDecisionsWrap = document.getElementById('loanDecisionsWrap');
+  const addBtn = document.getElementById('addOpBtn');
+    const clubOptions = (data.clubs||[]).map(c => '<option value="'+String(c.id)+'">'+(c.name||'')+'<\/option>').join('');
+  function renderTable(){
+    // Ordinamento cronologico discendente (più recente in alto) basato su op.date
+    const allOps = (data.marketOperations || []).slice().sort((a,b)=>{
+      const ta = (()=>{ const d = Date.parse(a.date||''); if(!isNaN(d)) return d; const c= Date.parse(a.createdAt||''); return !isNaN(c)? c:0; })();
+      const tb = (()=>{ const d = Date.parse(b.date||''); if(!isNaN(d)) return d; const c= Date.parse(b.createdAt||''); return !isNaN(c)? c:0; })();
+      if(tb!==ta) return tb - ta; // desc
+      // tie-breaker stabile su id
+      return (b.id||'').localeCompare(a.id||'');
+    });
+    const leaveOps = allOps.filter(o=> o.type === 'lascia_serie_a');
+    const renewOps = allOps.filter(o=> o.type === 'rinnovo');
+    const ops = allOps.filter(o=> o.type !== 'lascia_serie_a' && o.type !== 'rinnovo');
+    if(!ops.length){ wrap.innerHTML = '<div class="note">Nessuna operazione di mercato registrata.</div>'; } else {
+  const rows = ops.map(op=>{
+      const date = op.date ? (new Date(op.date)).toLocaleDateString('it-IT') : '-';
+      const type = op.type || '-';
+      const typeLabels = {
+        'trasferimento': 'Trasferimento definitivo',
+        'prestito': 'Prestito secco',
+        'prestito_diritto': 'Prestito con diritto di riscatto',
+        'prestito_obbligo': 'Prestito con obbligo di riscatto',
+        'scambio': 'Scambio',
+        'scambio_conguaglio': 'Scambio con conguaglio',
+  'lascia_serie_a': 'Giocatore lascia la Serie A'
+  };
+  const clubA = (data.clubs||[]).find(c=> c.id === op.clubA) || null;
+  const clubB = (data.clubs||[]).find(c=> c.id === op.clubB) || null;
+  const parties = `<div style="display:flex;align-items:center;gap:10px;">
+    ${(clubA? `<a href='club.html?id=${encodeURIComponent(clubA.id)}' title='Apri club ${clubA.name||''}' style='text-decoration:none;display:inline-flex;'><span style='width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:#fff;border:1px solid #ddd;overflow:hidden'><img src='${clubA.logo||''}' alt='${clubA.name||''}' style='max-width:100%;max-height:100%;object-fit:contain'></span></a>` : '')}
+    <span style="font-size:18px;opacity:.7;">→</span>
+    ${(clubB? `<a href='club.html?id=${encodeURIComponent(clubB.id)}' title='Apri club ${clubB.name||''}' style='text-decoration:none;display:inline-flex;'><span style='width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:#fff;border:1px solid #ddd;overflow:hidden'><img src='${clubB.logo||''}' alt='${clubB.name||''}' style='max-width:100%;max-height:100%;object-fit:contain'></span></a>` : '')}
+  </div>`;
+      const players = (op.players||[]).map(pl=> {
+        const pid = pl.playerId || pl.id;
+        const name = pl.playerName || pl.playerId || pid;
+  return `<a href="player.html?id=${encodeURIComponent(pid)}" style="color:inherit;text-decoration:none;" title="Apri scheda giocatore" class="op-player-link" data-pid="${pid}">${name}</a>`;
+      }).join(', ');
+      // Colonna "Ruoli" rimossa: calcolo ruoli non più necessario
+      const price = (op.price === 0) ? '0' : (typeof op.price !== 'undefined' && op.price !== null ? op.price : '-');
+      const typeLabel = typeLabels[type] || type;
+      const hasBonuses = (()=>{
+        const b = op.bonuses; if(!b) return false; if(Array.isArray(b)) return b.length>0; if(typeof b==='object') return Object.keys(b).length>0; return false; })();
+      const hasWageSplit = (op.wageClubA!=null && op.wageClubB!=null);
+      const hasDeferred = (op.deferredPrice && op.deferredPrice.amount > 0);
+  const btnWage = hasWageSplit ? `<button class='btn-outline btn-sm btn-wages' data-id='${op.id}'>Stipendio</button>`: '';
+  const btnRedeem = (op.redeemPrice>0 && (op.type==='prestito_diritto'||op.type==='prestito_obbligo'))? `<button class='btn-outline btn-sm btn-redeem' data-id='${op.id}'>Riscatto</button>`:'';
+  const btnBonus = hasBonuses ? `<button class='btn-outline btn-sm btn-bonus' data-id='${op.id}'>Bonus</button>`: '';
+  const btnDeferred = hasDeferred ? `<button class='btn-outline btn-sm btn-deferred' data-id='${op.id}' style='${op.deferredPrice.paid ? "background:#dcfce7;border-color:#22c55e;color:#166534;" : ""}'>${op.deferredPrice.paid ? '✓ Dilaz.' : 'Dilazionato'}</button>` : '';
+  const clausoleBtns = [btnWage, btnRedeem, btnBonus, btnDeferred].filter(Boolean).join(' ');
+      const rowHTML = `<div class=\"market-row\" style=\"display:flex;gap:12px;padding:8px;border-bottom:1px solid #eee;align-items:center\">`+
+    `<div style=\"flex:0 0 100px\">${date}</div>`+
+	`<div style=\"flex:0 0 250px;white-space:nowrap;font-weight:500;\">${typeLabel}</div>`+
+  `<div style=\"flex:0 0 140px;\">${parties}</div>`+
+  `<div style=\"flex:0 0 240px;\">${players}</div>`+
+  
+  `<div style=\"flex:0 0 60px;text-align:right;\">${price}</div>`+
+  `<div style=\"flex:0 0 210px;display:flex;gap:4px;align-items:center;flex-wrap:nowrap;overflow:hidden;\">${clausoleBtns}</div>`+
+  `<div style=\"flex:0 0 64px;display:flex;gap:4px;flex-wrap:nowrap;align-items:center;justify-content:flex-start;\">`+
+  `<button class='btn-edit' data-id='${op.id}' style='background:#111;color:#fff;border:1px solid #000;border-radius:6px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;'>✏</button>`+
+  `<button class='btn-delete' data-id='${op.id}' style='background:#fff;color:#b91c1c;border:1px solid #b91c1c;border-radius:6px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;'>✖</button>`+
+  `</div>`+
+  `</div>`;
+      return rowHTML;
+    });
+    const headerHTML = `<div class="market-header" style="display:flex;gap:12px;padding:6px 8px;border-bottom:2px solid #ccc;font-weight:600;background:#f8f8f8">`+
+  `<div style="flex:0 0 100px">Data</div>`+
+	`<div style="flex:0 0 250px;white-space:nowrap;">Tipo</div>`+
+  `<div style="flex:0 0 140px;">Squadre</div>`+
+  `<div style="flex:0 0 240px;">Giocatori</div>`+
+  
+  `<div style="flex:0 0 60px;text-align:right;">Prezzo</div>`+
+  `<div style="flex:0 0 210px;">Clausole</div>`+
+  `<div style="flex:0 0 64px;">Azioni</div>`+
+    `</div>`;
+    const html = headerHTML + rows.join('');
+    wrap.innerHTML = `<div class=\"market-table\">${html}</div>`;
+    // attach handlers after DOM insertion
+    setTimeout(()=> attachRowHandlers(), 30);
+    if(pageError) pageError.style.display='none';
+  }
+  // Tabella giocatori che lasciano la Serie A
+  const leaveSection = document.getElementById('leaveTableSection');
+  const leaveWrap = document.getElementById('leaveTableWrap');
+  const renewSection = document.getElementById('renewTableSection');
+  const renewWrap = document.getElementById('renewTableWrap');
+  if(leaveOps.length){
+    leaveSection.style.display='block';
+    const rows = leaveOps.map(op=>{
+      const date = op.date ? (new Date(op.date)).toLocaleDateString('it-IT') : '-';
+      const players = (op.players||[]).map(pl=> {
+        const pid = pl.playerId || pl.id;
+        const name = pl.playerName || pid;
+  return `<a href="player.html?id=${encodeURIComponent(pid)}" style="color:inherit;text-decoration:none;" title="Apri scheda giocatore" class="op-player-link" data-pid="${pid}">${name}</a>`;
+      }).join(', ');
+      const club = (data.clubs||[]).find(c=> c.id===op.clubA) || null;
+  const logo = club && club.logo ? `<a href='club.html?id=${encodeURIComponent(club.id)}' title='Apri club ${club.name||''}' style='text-decoration:none;display:inline-flex;'><span style='width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:#fff;border:1px solid #ddd;overflow:hidden'><img src='${club.logo}' alt='${club.name||''}' style='max-width:100%;max-height:100%;object-fit:contain'></span></a>` : '';
+      const incasso = (op.price === 0) ? '0' : (typeof op.price !== 'undefined' && op.price !== null ? op.price : '-');
+      return `<div style='display:flex;gap:12px;padding:6px 8px;border-bottom:1px solid #eee;align-items:center'>
+        <div style='flex:0 0 110px'>${date}</div>
+        <div style='flex:0 0 60px;display:flex;align-items:center;justify-content:center;'>${logo}</div>
+        <div style='flex:1'>${players}</div>
+        <div style='flex:0 0 90px'>${incasso}</div>
+        <div style='flex:0 0 80px;display:flex;gap:6px;'>
+          <button class="btn-edit" data-id='${op.id}' style="background:#111;color:#fff;border:1px solid #000;border-radius:6px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;">✏</button>
+          <button class="btn-delete" data-id='${op.id}' style="background:#fff;color:#b91c1c;border:1px solid #b91c1c;border-radius:6px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;">✖</button>
+        </div>
+      </div>`;
+    }).join('');
+    const header = `<div style='display:flex;gap:12px;padding:6px 8px;border-bottom:2px solid #ccc;font-weight:600;background:#f1f1f1;'>
+      <div style='flex:0 0 110px'>Data</div>
+      <div style='flex:0 0 60px'>Squadra</div>
+      <div style='flex:1'>Giocatori</div>
+      <div style='flex:0 0 90px'>Incasso</div>
+      <div style='flex:0 0 80px'>Azioni</div>
+    </div>`;
+    leaveWrap.innerHTML = header + rows;
+    setTimeout(()=> attachRowHandlers(), 30);
+  } else {
+    leaveSection.style.display='none';
+  }
+  // Rinnovi
+  if(renewOps.length){
+    renewSection.style.display='block';
+    const rows = renewOps.map(op=>{
+      const date = op.date ? (new Date(op.date)).toLocaleDateString('it-IT') : '-';
+      const pid = op.players?.[0]?.playerId || op.players?.[0]?.id || '';
+      const playerName = op.players?.[0]?.playerName || (data.players||[]).find(p=> p.id===pid)?.name || pid;
+      const club = (data.clubs||[]).find(c=> c.id===op.clubA) || null;
+      const logo = club && club.logo ? `<a href='club.html?id=${encodeURIComponent(club.id)}' title='Apri club ${club.name||''}' style='text-decoration:none;display:inline-flex;'><span style='width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:#fff;border:1px solid #ddd;overflow:hidden'><img src='${club.logo}' alt='${club.name||''}' style='max-width:100%;max-height:100%;object-fit:contain'></span></a>` : '';
+      const anni = op.rinnovo?.years != null ? op.rinnovo.years : '-';
+      const wage = op.rinnovo?.wage != null ? op.rinnovo.wage : '-';
+      return `<div style='display:flex;gap:12px;padding:6px 8px;border-bottom:1px solid #eee;align-items:center'>
+        <div style='flex:0 0 110px'>${date}</div>
+        <div style='flex:0 0 60px;display:flex;align-items:center;justify-content:center;'>${logo}</div>
+        <div style='flex:1'><a href="player.html?id=${encodeURIComponent(pid)}" style="color:inherit;text-decoration:none;" class="op-player-link" data-pid="${pid}">${playerName}</a></div>
+        <div style='flex:0 0 60px'>${anni}</div>
+        <div style='flex:0 0 70px'>${wage}</div>
+        <div style='flex:0 0 80px;display:flex;gap:6px;'>
+          <button class="btn-edit" data-id='${op.id}' style="background:#111;color:#fff;border:1px solid #000;border-radius:6px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;">✏</button>
+          <button class="btn-delete" data-id='${op.id}' style="background:#fff;color:#b91c1c;border:1px solid #b91c1c;border-radius:6px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;">✖</button>
+        </div>
+      </div>`;
+    }).join('');
+    const header = `<div style='display:flex;gap:12px;padding:6px 8px;border-bottom:2px solid #ccc;font-weight:600;background:#f1f1f1;'>
+      <div style='flex:0 0 110px'>Data</div>
+      <div style='flex:0 0 60px'>Squadra</div>
+      <div style='flex:1'>Giocatore</div>
+      <div style='flex:0 0 60px'>Anni</div>
+      <div style='flex:0 0 70px'>Stip.</div>
+      <div style='flex:0 0 80px'>Azioni</div>
+    </div>`;
+    renewWrap.innerHTML = header + rows;
+    setTimeout(()=> attachRowHandlers(), 30);
+  } else {
+    renewSection.style.display='none';
+  }
+  }
+
+  function collectPendingLoanDecisions(){
+    const now = new Date();
+    const pending = [];
+    (data.clubs||[]).forEach(club => {
+      (club.roster||[]).forEach(entry => {
+        if(entry && entry.status==='loaned' && (entry.loanType==='prestito_diritto' || entry.loanType==='prestito_obbligo') && entry.loanEndSeason && !entry.loanDecision){
+          const endDate = new Date(entry.loanEndSeason+1,5,30,23,59,59);
+          if(now >= endDate){
+            const borrower = (data.clubs||[]).find(c=> c.id === entry.loanedTo);
+            const player = (data.players||[]).find(p=> p.id === entry.playerId);
+            pending.push({ sellerClub: club, borrowerClub: borrower, entry, player });
+          }
+        }
+      });
+    });
+    return pending;
+  }
+
+  function calcWageFromQuote(quote){ const raw = Number(quote||0)*0.25; return Math.round(raw*1000)/1000; }
+
+  function exerciseRedeem(sellerId, playerId){
+    try {
+      const seller = (data.clubs||[]).find(c=> c.id===sellerId);
+      if(!seller) return uiAlert('Club cedente non trovato');
+      const sellerEntry = (seller.roster||[]).find(r=> r.playerId===playerId && r.status==='loaned');
+      if(!sellerEntry) return uiAlert('Entry prestito non trovata');
+      const borrower = (data.clubs||[]).find(c=> c.id===sellerEntry.loanedTo);
+      if(!borrower) return uiAlert('Club acquirente non trovato');
+      const borrowerEntry = (borrower.roster||[]).find(r=> r.playerId===playerId && r.loanFrom===sellerId && r.status==='active');
+      const player = (data.players||[]).find(p=> p.id===playerId) || { quote:0 };
+      const newWage = calcWageFromQuote(player.quote);
+      if(borrowerEntry){
+        borrowerEntry.wage = newWage;
+        delete borrowerEntry.loanFrom; delete borrowerEntry.loanSplitPct; delete borrowerEntry.loanOriginalWage; delete borrowerEntry.wageClubA; delete borrowerEntry.wageClubB; delete borrowerEntry.loanEndSeason; delete borrowerEntry.loanType; delete borrowerEntry.loanOpId; delete borrowerEntry.redeemPrice; delete borrowerEntry.loanPendingDecision;
+        borrowerEntry.loanDecision = 'redeemed';
+      }
+      // transazione riscatto
+      const redeemPrice = sellerEntry.redeemPrice != null ? Number(sellerEntry.redeemPrice) : 0;
+      if(redeemPrice>0){
+        addFinancialTransaction(data, borrower.id, { description:`Riscatto ${player.name||playerId}`, sign:'-', amount:redeemPrice, meta:{ type:'riscatto', playerId, fromClub: seller.id, loanOpId: sellerEntry.loanOpId } });
+        addFinancialTransaction(data, seller.id, { description:`Incasso riscatto ${player.name||playerId}`, sign:'+', amount:redeemPrice, meta:{ type:'riscatto', playerId, toClub: borrower.id, loanOpId: sellerEntry.loanOpId } });
+      }
+      // marca operazione originale
+      if(sellerEntry.loanOpId){
+        const op = (data.marketOperations||[]).find(o=> o.id === sellerEntry.loanOpId);
+        if(op){
+          op.redeemedPlayers = Array.isArray(op.redeemedPlayers)? op.redeemedPlayers: [];
+          const already = op.redeemedPlayers.find(r=> r.playerId===playerId);
+          const rec = { playerId, at: new Date().toISOString(), price: redeemPrice };
+          if(already){ Object.assign(already, rec); }
+          else op.redeemedPlayers.push(rec);
+          op.redeemed = true; // flag generale (se multi-giocatore può diventare true alla prima conferma)
+        }
+      }
+      // rimuovi entry dal club cedente
+      const idx = seller.roster.indexOf(sellerEntry);
+      if(idx!==-1) seller.roster.splice(idx,1);
+      recalcClubWage(seller, data); recalcClubWage(borrower, data);
+      saveData(data);
+      renderLoanDecisions();
+      renderTable();
+  uiAlert('Riscatto esercitato.');
+  try{ window.dispatchEvent(new Event('bbslDataUpdated')); }catch(_){ }
+    } catch(e){ console.error(e); uiAlert('Errore riscatto: '+(e.message||e)); }
+  }
+
+  function declineRedeem(sellerId, playerId){
+    try {
+      const seller = (data.clubs||[]).find(c=> c.id===sellerId);
+      if(!seller) return uiAlert('Club cedente non trovato');
+      const sellerEntry = (seller.roster||[]).find(r=> r.playerId===playerId && r.status==='loaned');
+      if(!sellerEntry) return uiAlert('Entry prestito non trovata');
+      const borrower = (data.clubs||[]).find(c=> c.id===sellerEntry.loanedTo);
+      const borrowerEntryIdx = borrower ? (borrower.roster||[]).findIndex(r=> r.playerId===playerId && r.loanFrom===sellerId && r.status==='active') : -1;
+      // ripristina seller
+      if(sellerEntry.loanOriginalWage != null) sellerEntry.wage = sellerEntry.loanOriginalWage;
+      sellerEntry.status='active';
+      delete sellerEntry.loanOriginalWage; delete sellerEntry.loanSplitPct; delete sellerEntry.loanedTo; delete sellerEntry.loanedAt; delete sellerEntry.loanEndSeason; delete sellerEntry.wageClubA; delete sellerEntry.wageClubB; delete sellerEntry.loanType; delete sellerEntry.loanOpId; delete sellerEntry.redeemPrice; delete sellerEntry.loanPendingDecision;
+      sellerEntry.loanDecision='declined';
+      if(borrower && borrowerEntryIdx!==-1){ borrower.roster.splice(borrowerEntryIdx,1); }
+      recalcClubWage(seller, data); if(borrower) recalcClubWage(borrower, data);
+      saveData(data);
+      renderLoanDecisions();
+      renderTable();
+  uiAlert('Riscatto non esercitato: giocatore rientrato.');
+  try{ window.dispatchEvent(new Event('bbslDataUpdated')); }catch(_){ }
+    } catch(e){ console.error(e); uiAlert('Errore rientro: '+(e.message||e)); }
+  }
+
+  function renderLoanDecisions(){
+    const list = collectPendingLoanDecisions();
+    if(!list.length){ loanDecisionsWrap.innerHTML=''; return; }
+    const cards = list.map(item => {
+      const pName = item.player?.name || item.entry.playerId;
+      const sName = item.sellerClub?.name || item.entry.loanFrom || 'Club A';
+      const bName = item.borrowerClub?.name || 'Club B';
+      const price = item.entry.redeemPrice != null ? item.entry.redeemPrice : '-';
+      const typeLabel = item.entry.loanType==='prestito_diritto' ? 'Prestito (diritto)' : 'Prestito (obbligo)';
+      return `<div class="loan-decision-card" style="border:1px solid #ddd;padding:10px 12px;border-radius:10px;background:#fff;display:flex;flex-direction:column;gap:6px">
+        <div style="font-weight:600;font-size:14px;">${pName} <span style="font-weight:400;color:#555">${typeLabel}</span></div>
+        <div style="font-size:12px;color:#444">Da <strong>${sName}</strong> a <strong>${bName}</strong> — Prezzo riscatto: <strong>${price}</strong></div>
+        <div style="display:flex;gap:10px;margin-top:4px;flex-wrap:wrap">
+          <button type="button" class="btn-primary btn-sm" data-act="redeem" data-seller="${item.sellerClub.id}" data-player="${item.entry.playerId}">Esercita riscatto</button>
+          <button type="button" class="btn-outline btn-sm" data-act="decline" data-seller="${item.sellerClub.id}" data-player="${item.entry.playerId}">Non riscattare</button>
+        </div>
+      </div>`; }).join('');
+    loanDecisionsWrap.innerHTML = `<div style="margin:6px 0 14px 0;padding:12px;border:1px solid #bbb;border-radius:12px;background:#f5f7fa;display:flex;flex-direction:column;gap:12px"><div style="font-weight:700;font-size:15px;">Decisioni riscatto in sospeso</div><div style="display:grid;gap:12px;">${cards}</div><div style="font-size:11px;color:#555;">Completa le decisioni per aggiornare automaticamente le rose.</div></div>`;
+    loanDecisionsWrap.querySelectorAll('button[data-act]')?.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sellerId = btn.getAttribute('data-seller');
+        const playerId = btn.getAttribute('data-player');
+        const act = btn.getAttribute('data-act');
+        if(act==='redeem') exerciseRedeem(sellerId, playerId); else declineRedeem(sellerId, playerId);
+      });
+    });
+  }
+  
+  function attachRowHandlers(){
+    document.querySelectorAll('.btn-edit').forEach(b=>{ if(!b.dataset.bound){ b.dataset.bound='1'; b.addEventListener('click', ()=>{
+      const id = b.dataset.id; const op = (data.marketOperations||[]).find(x=> x.id === id); if(!op) return uiAlert('Operazione non trovata'); openOpModal(op);
+    }); }});
+    document.querySelectorAll('.btn-delete').forEach(b=>{ if(!b.dataset.bound){ b.dataset.bound='1'; b.addEventListener('click', async ()=>{
+      const id = b.dataset.id; if(!id) return; if(!(await uiConfirm('Confermi eliminazione operazione?'))) return; try{ reverseMarketOperation(data, id); data.marketOperations = (data.marketOperations||[]).filter(o=> o.id !== id); try{ rebuildCanonicalMap(data); }catch(e){} try{ migratePlayerEvents(data); }catch(e){} renderTable(); attachRowHandlers(); uiAlert('Operazione eliminata'); try{ window.dispatchEvent(new Event('bbslDataUpdated')); }catch(_){ } }catch(err){ uiAlert('Impossibile eliminare operazione: '+(err&&err.message?err.message:String(err))); }
+    }); }});    document.querySelectorAll('.btn-bonus').forEach(b=>{ if(!b.dataset.bound){ b.dataset.bound='1'; b.addEventListener('click', ()=>{ const id=b.dataset.id; const op=(data.marketOperations||[]).find(o=> o.id===id); if(!op) return; openBonusDetails(op); }); }});
+    document.querySelectorAll('.btn-wages').forEach(b=>{ if(!b.dataset.bound){ b.dataset.bound='1'; b.addEventListener('click', ()=>{ const id=b.dataset.id; const op=(data.marketOperations||[]).find(o=> o.id===id); if(!op) return; openWageDetails(op); }); }});
+  document.querySelectorAll('.btn-redeem').forEach(b=>{ if(!b.dataset.bound){ b.dataset.bound='1'; b.addEventListener('click', ()=>{ const id=b.dataset.id; const op=(data.marketOperations||[]).find(o=> o.id===id); if(!op) return; openRedeemDetails(op); }); }});
+  document.querySelectorAll('.btn-deferred').forEach(b=>{ if(!b.dataset.bound){ b.dataset.bound='1'; b.addEventListener('click', ()=>{ const id=b.dataset.id; const op=(data.marketOperations||[]).find(o=> o.id===id); if(!op) return; openDeferredDetails(op); }); }});
+  }
+  function openBonusDetails(op){
+    try {
+      const bonuses = op.bonuses || [];
+      let list = [];
+      const arr = Array.isArray(bonuses) ? bonuses : (typeof bonuses==='object'? Object.entries(bonuses).map(([k,v])=>({ key:k, ...(v||{}) })) : []);
+      const fmt = (val)=>{ if(val==null||val==='') return '-'; const n=Number(val); if(isNaN(n)) return val; return n.toFixed(3).replace(/\.0+$/,'').replace(/(\.[0-9]*?)0+$/,'$1'); };
+  const cap = s => (s && typeof s==='string') ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  const ordinalPres = (n)=> n!=null ? `${n}\u00AA` : '';
+      // Precalcoli: presenze giocatori acquisiti, posizione classifica (placeholder se non disponibile)
+      const acquiringClubId = op.clubB || op.clubA; // fallback se non presente
+      const playersInOp = (op.players||[]).map(p=> p.playerId || p.id).filter(Boolean);
+      const matchesMap = data.meta?.matches || {};
+      const matchesArr = Object.values(matchesMap);
+      const opTs = op.date ? Date.parse(op.date) : null;
+      // --- Helper calcolo classifica divisione (estratto da competition.html e semplificato) ---
+      function computeDivisionStandings(divisionId){
+        try {
+          if(!divisionId) return null;
+          const compMeta = data.meta?.competitions?.[divisionId];
+          if(!compMeta) return null;
+          const clubs = (data.clubs||[]).filter(c=> c.divisionId===divisionId);
+          const stats = new Map();
+          clubs.forEach(c=> stats.set(c.id, { clubId:c.id, g:0,v:0,n:0,p:0,gf:0,gs:0,pts:0, ptTotal:0 }));
+          function apply(homeId, awayId, hs, as){
+            if(homeId==null||awayId==null) return; if(hs==null||as==null) return;
+            if(!stats.has(homeId)) stats.set(homeId,{ clubId:homeId,g:0,v:0,n:0,p:0,gf:0,gs:0,pts:0, ptTotal:0 });
+            if(!stats.has(awayId)) stats.set(awayId,{ clubId:awayId,g:0,v:0,n:0,p:0,gf:0,gs:0,pts:0, ptTotal:0 });
+            const H = stats.get(homeId); const A = stats.get(awayId);
+            H.g++; A.g++; H.gf += Number(hs)||0; H.gs += Number(as)||0; A.gf += Number(as)||0; A.gs += Number(hs)||0;
+            if(Number(hs)>Number(as)){ H.v++; A.p++; H.pts+=3; }
+            else if(Number(hs)<Number(as)){ A.v++; H.p++; H.pts+=3; }
+            else { H.n++; A.n++; H.pts++; A.pts++; }
+          }
+          // Matches registrati
+          Object.values(data.meta?.matches||{}).forEach(m=>{
+            if(!m || m.compId!==divisionId) return;
+            let hs=null, as=null;
+            if(m.goals && (m.goals.home!=null || m.goals.away!=null)){ hs=m.goals.home; as=m.goals.away; }
+            else if(m.homeScore!=null || m.awayScore!=null){ hs=m.homeScore; as=m.awayScore; }
+            apply(m.homeClubId, m.awayClubId, hs, as);
+            const hp = (m.points && m.points.home!=null)? Number(m.points.home): null;
+            const ap = (m.points && m.points.away!=null)? Number(m.points.away): null;
+            if(hp!=null){ if(!stats.has(m.homeClubId)) stats.set(m.homeClubId,{ clubId:m.homeClubId,g:0,v:0,n:0,p:0,gf:0,gs:0,pts:0, ptTotal:0 }); stats.get(m.homeClubId).ptTotal += hp; }
+            if(ap!=null){ if(!stats.has(m.awayClubId)) stats.set(m.awayClubId,{ clubId:m.awayClubId,g:0,v:0,n:0,p:0,gf:0,gs:0,pts:0, ptTotal:0 }); stats.get(m.awayClubId).ptTotal += ap; }
+          });
+          // Anche lo schedule (per partite inserite manualmente solo lì)
+          Object.keys(compMeta.schedule||{}).forEach(g=>{
+            (compMeta.schedule[g]||[]).forEach(entry=>{
+              if(!entry) return;
+              const hs = entry.homeScore!=null? entry.homeScore: null;
+              const as = entry.awayScore!=null? entry.awayScore: null;
+              apply(entry.homeClubId, entry.awayClubId, hs, as);
+              const hp = entry.homePoints!=null? Number(entry.homePoints): ((entry.points && entry.points.home!=null)? Number(entry.points.home): null);
+              const ap = entry.awayPoints!=null? Number(entry.awayPoints): ((entry.points && entry.points.away!=null)? Number(entry.points.away): null);
+              if(hp!=null){ if(!stats.has(entry.homeClubId)) stats.set(entry.homeClubId,{ clubId:entry.homeClubId,g:0,v:0,n:0,p:0,gf:0,gs:0,pts:0, ptTotal:0 }); stats.get(entry.homeClubId).ptTotal += hp; }
+              if(ap!=null){ if(!stats.has(entry.awayClubId)) stats.set(entry.awayClubId,{ clubId:entry.awayClubId,g:0,v:0,n:0,p:0,gf:0,gs:0,pts:0, ptTotal:0 }); stats.get(entry.awayClubId).ptTotal += ap; }
+            });
+          });
+          const arr = Array.from(stats.values()).map(s=> ({ ...s, dr:(s.gf - s.gs) }));
+          arr.sort((A,B)=>{
+            if(B.pts !== A.pts) return B.pts - A.pts;
+            const ptA = A.ptTotal||0; const ptB = B.ptTotal||0; if(ptB!==ptA) return ptB-ptA;
+            const drA = A.dr; const drB = B.dr; if(drB!==drA) return drB-drA;
+            if(B.gf !== A.gf) return B.gf - A.gf;
+            const ca = (data.clubs||[]).find(c=> c.id===A.clubId); const cb=(data.clubs||[]).find(c=> c.id===B.clubId);
+            return (ca?.name||'').localeCompare(cb?.name||'');
+          });
+          return arr;
+        } catch(e){ return null; }
+      }      function countAppearancesFor(playerId, clubId){
+        // FIX: Allineato al conteggio usato in bonuses.js (processOperationBonuses)
+        // Regole:
+        //  - Considera partite di campionato (divisioni BBSL / MBL) E T-Bakery Cup
+        //  - Conta una sola volta per match anche se presente in panchina e titolare
+        //  - Richiede slot.aVoto true (presenza effettiva); se aVoto mancante, considera solo titolare
+        //  - Esclude partite precedenti alla data dell'operazione (prestito/trasferimento)
+        if(!playerId || !clubId) return 0;
+        let c = 0;
+        const inferCache = new Map(); // compId::season -> division label
+        function inferDivision(compId, season){
+          // T-Bakery Cup è identificata direttamente dal compId
+          if(compId === 'cup_tbakery') return 'CUP_TBAKERY';
+          const key = compId + '::' + season;
+          if(inferCache.has(key)) return inferCache.get(key);
+          const clubsSet = new Set();
+          matchesArr.forEach(mx => { if(mx && mx.compId===compId && mx.season===season){ clubsSet.add(mx.homeClubId); clubsSet.add(mx.awayClubId); } });
+          const size = clubsSet.size; let div=null;
+          if(size===8) div='BBSL'; else if(size===6) div='MBL'; else if(size===16) div='CUP';
+          inferCache.set(key, div); return div;
+        }
+        matchesArr.forEach(m => {
+          if(!m) return;
+          try { if(opTs && m.date && Date.parse(m.date) < opTs) return; } catch(_){ }
+          const div = inferDivision(m.compId, m.season);
+          // Includi BBSL, MBL e T-Bakery Cup (tutte le competizioni ufficiali)
+          if(div!=='BBSL' && div!=='MBL' && div!=='CUP_TBAKERY') return;
+          ['home','away'].forEach(side => {
+            const thisClubId = side==='home'? m.homeClubId : m.awayClubId;
+            if(thisClubId !== clubId) return;
+            const lu = m.lineups?.[side] || { starters:[], bench:[] };
+            const starters = lu.starters||[]; const bench = lu.bench||[];
+            const slots = starters.concat(bench).filter(Boolean);
+            // Appare se almeno uno slot soddisfa i criteri
+            const appeared = slots.some(slot => {
+              if(!slot || slot.playerId !== playerId) return false;
+              if(slot.aVoto != null) return !!slot.aVoto; // richiede voto
+              // fallback: consideriamo solo titolare se aVoto assente
+              return starters.some(s => s.playerId===playerId);
+            });
+            if(appeared) c++;
+          });
+        });
+        return c;
+      }
+      const appearancesByPlayer = Object.create(null);
+      playersInOp.forEach(pid=>{ appearancesByPlayer[pid] = countAppearancesFor(pid, acquiringClubId); });
+      // --- Eventi partita per progress bonus evento ---
+      const eventsByPlayer = Object.create(null); // extended: { pid: { gol, assist, reteInv, rigParato, total } }
+  playersInOp.forEach(pid=>{ eventsByPlayer[pid] = { gol:0, assist:0, reteInv:0, rigParato:0 }; });
+      matchesArr.forEach(m=>{
+        if(!m) return;
+        try { if(opTs && m.date && Date.parse(m.date) < opTs) return; } catch(_){}
+        ['home','away'].forEach(side=>{
+          const clubId = side==='home'? m.homeClubId : m.awayClubId;
+          if(clubId !== acquiringClubId) return;
+          const lu = m.lineups?.[side] || { starters:[], bench:[] };
+          const slots = [].concat(lu.starters||[], lu.bench||[]).filter(Boolean);
+          slots.forEach(slot=>{
+            const pid = slot.playerId;
+            if(!playersInOp.includes(pid)) return;
+            const b = slot.bonuses || {};
+            const g = Number(b.gol||0); const a = Number(b.assist||0); const ri = Number(b.reteInv||0); const rp = Number(b.rigParato||0);
+            if(!eventsByPlayer[pid]) eventsByPlayer[pid] = { gol:0, assist:0, reteInv:0, rigParato:0 };
+            eventsByPlayer[pid].gol += isFinite(g)? g:0;
+            eventsByPlayer[pid].assist += isFinite(a)? a:0;
+            eventsByPlayer[pid].reteInv += isFinite(ri)? ri:0;
+            eventsByPlayer[pid].rigParato += isFinite(rp)? rp:0;
+            // total non più usato: conteggi separati per ruolo
+          });
+        });
+      });
+      function playerName(pid){ const pl=(data.players||[]).find(p=> p.id===pid); return pl? pl.name : pid; }
+      // Classifica reale divisione
+      let rankingInfo = null;
+      try {
+        const club = (data.clubs||[]).find(c=> c.id===acquiringClubId);
+        const divisionId = club?.divisionId;
+        const standingsArr = computeDivisionStandings(divisionId);
+        if(Array.isArray(standingsArr) && standingsArr.length){
+          const pos = standingsArr.findIndex(s=> s.clubId===acquiringClubId);
+          if(pos!==-1){
+            const stat = standingsArr[pos];
+            rankingInfo = `Posizione attuale: ${pos+1}ª – ${stat.pts} pt`;
+          }
+        }
+      } catch(e){ /* noop */ }
+      if(!rankingInfo && acquiringClubId) rankingInfo = 'Posizione classifica non disponibile';
+      arr.forEach((b, idx) => {
+        if(!b) return;
+        // Giocatori specifici per questo bonus (se definiti, altrimenti tutti)
+        const bonusPlayers = (Array.isArray(b.playerIds) && b.playerIds.length > 0) ? b.playerIds : playersInOp;
+        const isSubset = bonusPlayers.length < playersInOp.length;
+        const playersLabel = isSubset ? bonusPlayers.map(pid => playerName(pid)).join(', ') : null;
+        const playersTag = playersLabel ? `<span style='font-size:11px;color:#0369a1;margin-left:6px;'>[${playersLabel}]</span>` : '';
+        
+        // Nuovo schema: trigger, amountPerOccurrence, seasons[], maxOccurrences, paidOccurrences[]
+        const trigger = b.trigger || b.kind || b.key || 'bonus';
+        const amount = b.amountPerOccurrence!=null ? b.amountPerOccurrence : (b.amount!=null? b.amount : b.value);
+        const seasons = Array.isArray(b.seasons) ? b.seasons : (b.season ? [b.season] : []);
+        // Calcolo maxOcc: se una sola stagione e nessun max esplicito -> interpretata come deadline (inclusiva dalla stagione corrente)
+        const nowYear = getSeasonStartYear(new Date());
+        let derivedRangeOcc = 0;
+        if(seasons.length === 1){
+          const end = Number(seasons[0]);
+          if(!isNaN(end)){
+            // se end >= anno corrente => numero di stagioni inclusive (es: current 2025, end 2026 => 2: 2025/26 e 2026/27)
+            derivedRangeOcc = end >= nowYear ? (end - nowYear + 1) : 1;
+          }
+        }
+        const maxOcc = b.maxOccurrences != null ? b.maxOccurrences : (seasons.length === 1 ? derivedRangeOcc : seasons.length) || b.count || 1;
+        const paid = Array.isArray(b.paidOccurrences) ? b.paidOccurrences : [];
+        const remaining = Math.max(0, maxOcc - paid.length);
+        if(trigger === 'presenze'){
+          // Determina etichetta stagione/scadenza
+          const seasonLabel = (()=>{
+            if(b.season === 'fino_scadenza') return 'Fino a scadenza';
+            if(Array.isArray(b.seasons) && b.seasons.length){
+              const first = b.seasons[0];
+              if(first === 'fino_scadenza') return 'Fino a scadenza';
+              if(!isNaN(Number(first))) return Number(first)+ '/' + String(Number(first)+1).slice(2);
+            }
+            if(b.season && !isNaN(Number(b.season))) return Number(b.season)+ '/' + String(Number(b.season)+1).slice(2);
+            return '';
+          })();
+          const seasonTag = seasonLabel? `<span style='font-size:11px;opacity:.65;margin-left:6px;'>[${seasonLabel}]</span>`:'';
+          if(b.mode === 'alla'){
+            // Calcolo progress per il primo giocatore (o tutti)
+            const rows = bonusPlayers.map(pid=>{ const cur=appearancesByPlayer[pid]||0; const target=b.count||0; const rem=Math.max(0,target-cur); const pct = target>0? Math.min(100, Math.round((cur/target)*100)) : 0; return `<div style='display:flex;flex-direction:column;gap:2px;padding:4px 0;'>
+              <div style='display:flex;justify-content:space-between;gap:12px;font-size:13px;'>
+                <span style='flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;'>${playerName(pid)}</span>
+                <span style='font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;'>${cur}/${target} ${rem>0?`(−${rem})`:'✓'}</span>
+              </div>
+              <div style='height:6px;background:#e2e8f0;border-radius:4px;overflow:hidden;'>
+                <div style='width:${pct}%;background:linear-gradient(90deg,#2563eb,#3b82f6);height:100%;'></div>
+              </div>
+            </div>`; }).join('');
+            list.push(`<li style='margin-bottom:14px;'>
+              <div style='display:flex;justify-content:space-between;align-items:center;gap:8px;'>
+                <div style='font-size:14px;font-weight:600;margin-bottom:4px;'>Alla ${ordinalPres(b.count)} presenza${playersTag}${seasonTag}: <span style='font-weight:700;'>${fmt(amount)}</span></div>
+                <button type='button' class='del-bonus' data-idx='${idx}' data-key='${b.key||''}' title='Elimina bonus' aria-label='Elimina bonus' style='font-size:14px;color:#b00020;border:0;background:transparent;cursor:pointer'>✖</button>
+              </div>
+              <div style='margin-top:2px;background:#fff;padding:8px 10px;border:1px solid #d0d7e2;border-radius:10px;'>${rows}</div>
+            </li>`);
+          } else {
+            list.push(`<li style='margin-bottom:10px;font-size:14px;'>
+              <div style='display:flex;justify-content:space-between;align-items:center;gap:8px;'>
+                <span><span style='font-weight:600;'>Presenze per evento${playersTag}${seasonTag}:</span> <span style='font-weight:700;'>${fmt(amount)}</span></span>
+                <button type='button' class='del-bonus' data-idx='${idx}' data-key='${b.key||''}' title='Elimina bonus' aria-label='Elimina bonus' style='font-size:14px;color:#b00020;border:0;background:transparent;cursor:pointer'>✖</button>
+              </div>
+            </li>`);
+          }
+          return;
+        }
+        if(['salvezza','promozione','vittoria'].includes(trigger)){
+          let seasonsLbl;
+          if(seasons.length === 1){
+            const end = seasons[0];
+            if(derivedRangeOcc > 1) seasonsLbl = `fino a ${end}/${String(Number(end)+1).slice(2)}`; else seasonsLbl = `${end}/${String(Number(end)+1).slice(2)}`;
+          } else if(seasons.length > 1){
+            seasonsLbl = seasons.map(s=> `${s}/${String(Number(s)+1).slice(2)}`).join(', ');
+          } else {
+            seasonsLbl = '—';
+          }          const trigLabel = cap(trigger);
+          list.push(`<li style='margin-bottom:14px;font-size:14px;line-height:1.4;'>
+            <div style='display:flex;justify-content:space-between;align-items:center;gap:8px;'>
+              <div>
+                <div style='font-weight:600;'>${trigLabel}${playersTag}</div>
+                <div style='margin-top:2px;'>Stagioni: <span style='font-weight:600;'>${seasonsLbl}</span> • Per occorrenza <span style='font-weight:700;'>${fmt(amount)}</span> <span style='opacity:.7;'>(restanti ${remaining})</span></div>
+                ${rankingInfo? `<div style='margin-top:4px;font-size:12.5px;opacity:.85;font-weight:500;'>${rankingInfo}</div>`:''}
+              </div>
+              <button type='button' class='del-bonus' data-idx='${idx}' data-key='${b.key||''}' title='Elimina bonus' aria-label='Elimina bonus' style='font-size:14px;color:#b00020;border:0;background:transparent;cursor:pointer'>✖</button>
+            </div>
+          </li>`);
+          return;
+        }
+        // Bonus evento partita (gol / assist / rete inviolata / tutti)
+        if(trigger === 'bonus'){
+          const sub = b.subkind || 'tutti';
+          const mode = b.mode || 'per';
+          const count = b.count;
+          const subLabelMap = { gol:'Gol', assist:'Assist', rete_inviolata:'Rete inviolata', tutti:'Evento', rigore_parato:'Rigore parato' };
+          const subLabel = subLabelMap[sub] || cap(sub);
+          // Calcolo progress con distinzione ruolo (portiere vs movimento) – niente giocatori misti
+          const playerRoleMap = Object.create(null);
+          function isGKRole(code){ if(!code) return false; if(Array.isArray(code)) return code.some(isGKRole); return String(code).trim().toUpperCase()==='POR'; }
+          function deriveRole(pid){
+            let role='';
+            const base = (data.players||[]).find(p=> p.id===pid) || (Array.isArray(data.meta?.allTime)? data.meta.allTime.find(p=> p.id===pid): null);
+            if(base){
+              if(Array.isArray(base.roles) && base.roles.length){
+                const gk = base.roles.find(r=> String(r).toUpperCase()==='POR');
+                role = gk || base.roles[0];
+              }
+              if(!role) role = base.role||base.position||base.pos||base.ruolo||base.r||base.mantraRole||'';
+            }
+            if(!role){
+              outer: for(const club of (data.clubs||[])){
+                for(const entry of (club.roster||[])){
+                  if(entry && entry.playerId===pid){
+                    if(Array.isArray(entry.roles) && entry.roles.length){
+                      const gk2 = entry.roles.find(r=> String(r).toUpperCase()==='POR');
+                      role = gk2 || entry.roles[0];
+                    }
+                    if(!role) role = entry.role||entry.position||entry.pos||entry.ruolo||entry.r||entry.mantraRole;
+                    if(role) break outer;
+                  }
+                }
+              }
+            }            return (role||'').toUpperCase();
+          }
+          bonusPlayers.forEach(pid=>{ playerRoleMap[pid] = deriveRole(pid); });
+          function currentForSub(ev, pid){
+            if(sub==='gol') return ev.gol;
+            if(sub==='assist') return ev.assist;
+            if(sub==='rete_inviolata') return ev.reteInv;
+            if(sub==='rigore_parato') return ev.rigParato;
+            // sub === 'tutti': dipende dal ruolo
+            const role = playerRoleMap[pid];
+            if(isGKRole(role)) return ev.reteInv + ev.rigParato; // solo bonus da portiere
+            return ev.gol + ev.assist; // solo bonus movimento
+          }
+          function progressRows(){
+            return bonusPlayers.map(pid=>{
+              const ev = eventsByPlayer[pid] || { gol:0, assist:0, reteInv:0, rigParato:0 };
+              const current = currentForSub(ev,pid);
+              const target = mode==='alla' ? (count||0) : null;
+              const rem = (target!=null && target>0) ? Math.max(0, target-current) : null;
+              const pct = (target && target>0)? Math.min(100, Math.round((current/target)*100)) : 0;
+              // dettaglio breakdown solo per 'tutti'
+              let breakdown='';
+              if(sub==='tutti'){
+                if(isGKRole(playerRoleMap[pid])) breakdown = `R.Inv ${ev.reteInv} • Rig.Par ${ev.rigParato}`;
+                else breakdown = `Gol ${ev.gol} • Assist ${ev.assist}`;
+              }
+              return `<div style='display:flex;flex-direction:column;gap:2px;padding:4px 0;'>
+                <div style='display:flex;justify-content:space-between;gap:12px;font-size:13px;'>
+                  <span style='flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;'>${playerName(pid)}</span>
+                  <span style='font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;'>${current}${target?`/${target} ${rem>0?`(−${rem})`:' ✓'}`:''}</span>
+                </div>
+                ${target? `<div style='height:6px;background:#e2e8f0;border-radius:4px;overflow:hidden;'><div style='width:${pct}%;background:linear-gradient(90deg,#059669,#10b981);height:100%;'></div></div>`:''}
+                ${breakdown? `<div style='font-size:11px;opacity:.7;'>${breakdown}</div>`:''}
+              </div>`;
+            }).join('');
+          }
+          // Icone semplici (fallback testo se non trovate)
+          const iconImg = (file, alt)=> `<img src='media/Bonus-Malus/${file}' alt='${alt}' title='${alt}' style='width:26px;height:26px;object-fit:contain;vertical-align:middle;'>`;
+          const iconSet = {
+            gol: iconImg('Gol_Bonus.png','Gol'),
+            assist: iconImg('Assist_Bonus.png','Assist'),
+            rete_inviolata: iconImg('ReteInviolata_Bonus.png','Rete inviolata'),
+            rigore_parato: iconImg('RigoreParato_Bonus.png','Rigore parato'),
+          };          // Determina se i giocatori coinvolti sono tutti portieri (ruolo POR) o misti
+          const playersObjs = bonusPlayers.map(pid=> (data.players||[]).find(p=> p.id === pid) || (Array.isArray(data.meta?.allTime)? data.meta.allTime.find(p=> p.id === pid): null)).filter(Boolean);
+          const allGoalkeepers = bonusPlayers.length && bonusPlayers.every(pid=> isGKRole(playerRoleMap[pid]));
+          // intestazione
+          let headerLine='';
+          if(mode==='per') {
+            if(sub==='gol') headerLine = `<div class='event-line'><span class='icons'>${iconSet.gol}</span><span>Per ogni gol</span><span class='amount'>${fmt(amount)}</span></div>`;
+            else if(sub==='assist') headerLine = `<div class='event-line'><span class='icons'>${iconSet.assist}</span><span>Per ogni assist</span><span class='amount'>${fmt(amount)}</span></div>`;
+            else if(sub==='rete_inviolata') headerLine = `<div class='event-line'><span class='icons'>${iconSet.rete_inviolata}</span><span>Per ogni rete inviolata</span><span class='amount'>${fmt(amount)}</span></div>`;
+            else if(sub==='rigore_parato') headerLine = `<div class='event-line'><span class='icons'>${iconSet.rigore_parato}</span><span>Per ogni rigore parato</span><span class='amount'>${fmt(amount)}</span></div>`;
+            else { // tutti
+              // Se tutti portieri mostra solo icone da portiere, altrimenti solo gol+assist
+              const icons = allGoalkeepers ? (iconSet.rete_inviolata + iconSet.rigore_parato) : (iconSet.gol + iconSet.assist);
+              headerLine = `<div class='event-line'><span class='icons'>${icons}</span><span>Per ogni bonus</span><span class='amount'>${fmt(amount)}</span></div>`;
+            }
+          } else {
+            const ord = (count!=null? `${count}°` : '—');
+            if(sub==='gol') headerLine = `<div class='event-line small-threshold'><span class='icons'>${iconSet.gol}</span><span>al ${ord} gol</span><span class='amount'>${fmt(amount)}</span></div>`;
+            else if(sub==='assist') headerLine = `<div class='event-line small-threshold'><span class='icons'>${iconSet.assist}</span><span>al ${ord} assist</span><span class='amount'>${fmt(amount)}</span></div>`;
+            else if(sub==='rete_inviolata') headerLine = `<div class='event-line small-threshold'><span class='icons'>${iconSet.rete_inviolata}</span><span>al ${ord} rete inviolata</span><span class='amount'>${fmt(amount)}</span></div>`;
+            else if(sub==='rigore_parato') headerLine = `<div class='event-line small-threshold'><span class='icons'>${iconSet.rigore_parato}</span><span>al ${ord} rigore parato</span><span class='amount'>${fmt(amount)}</span></div>`;
+            else {
+              const icons = allGoalkeepers ? (iconSet.rete_inviolata + iconSet.rigore_parato) : (iconSet.gol + iconSet.assist);
+              headerLine = count ? `<div class='event-line small-threshold'><span class='icons'>${icons}</span><span>al ${ord} bonus</span><span class='amount'>${fmt(amount)}</span></div>` : `<div class='event-line small-threshold'><span class='icons'>${icons}</span><span>bonus (soglia non definita)</span><span class='amount'>${fmt(amount)}</span></div>`;
+            }
+          }
+          let body = '';
+          if(mode==='alla' || sub==='tutti'){ body = `<div style='margin-top:6px;background:#fff;padding:8px 10px;border:1px solid #d0d7e2;border-radius:10px;'>${progressRows()}</div>`; }
+          // Stagione/scadenza visualizzazione
+          const seasonInfo = (()=>{
+            const sRaw = b.season != null ? b.season : (Array.isArray(b.seasons)&&b.seasons.length? b.seasons[0]: null);
+            if(sRaw=== 'fino_scadenza') return 'Fino a scadenza';
+            if(sRaw==null || sRaw==='') return '';
+            const y = Number(sRaw); if(!y) return '';
+            return y + '/' + String(y+1).slice(2);
+          })();
+          const seasonTag = seasonInfo? `<div style='font-size:11px;opacity:.65;margin-top:4px;'>Scadenza: ${seasonInfo}</div>`:'';
+          list.push(`<li style='margin-bottom:14px;font-size:14px;'>
+            <div style='display:flex;justify-content:space-between;align-items:center;gap:8px;'>
+              <div style='flex:1;'>${headerLine}</div>
+              <button type='button' class='del-bonus' data-idx='${idx}' data-key='${b.key||''}' title='Elimina bonus' aria-label='Elimina bonus' style='font-size:14px;color:#b00020;border:0;background:transparent;cursor:pointer'>✖</button>
+            </div>
+            ${seasonTag}${body}
+          </li>`);
+          return;
+        }
+        // fallback generico
+        const trigLabel = cap(trigger);
+        const seasonInfo2 = (()=>{
+          const sRaw = b.season != null ? b.season : (Array.isArray(b.seasons)&&b.seasons.length? b.seasons[0]: null);
+          if(sRaw=== 'fino_scadenza') return 'Fino a scadenza';
+          if(sRaw==null || sRaw==='') return '';
+          const y = Number(sRaw); if(!y) return '';
+          return y + '/' + String(y+1).slice(2);
+        })();
+        const seasonTag2 = seasonInfo2? `<span style='opacity:.6;margin-left:6px;'>[${seasonInfo2}]</span>`:'';
+        list.push(`<li style='margin-bottom:10px;font-size:14px;'>
+          <div style='display:flex;justify-content:space-between;align-items:center;gap:8px;'>
+            <span><span style='font-weight:600;'>${trigLabel}</span>: <span style='font-weight:700;'>${fmt(amount)}</span> <span style='opacity:.7;'> (max ${maxOcc}${paid.length?`, pagati ${paid.length}`:''})</span>${seasonTag2}</span>
+            <button type='button' class='del-bonus' data-idx='${idx}' data-key='${b.key||''}' title='Elimina bonus' aria-label='Elimina bonus' style='font-size:14px;color:#b00020;border:0;background:transparent;cursor:pointer'>✖</button>
+          </div>
+        </li>`);
+      });
+      if(!list.length) list.push('<li>Nessun bonus registrato.</li>');
+      // Header con loghi club
+      const clubAObj = (data.clubs||[]).find(c=> c.id===op.clubA);
+      const clubBObj = (data.clubs||[]).find(c=> c.id===op.clubB);
+      function logoTag(club){ if(!club) return `<div style='width:48px;height:48px;border-radius:14px;background:#1e293b;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:18px;'>?</div>`; if(club.logo) return `<div style='width:54px;height:54px;border-radius:16px;background:#fff;border:1px solid #d9e2ec;display:flex;align-items:center;justify-content:center;overflow:hidden;'><img src='${club.logo}' alt='${club.name||''}' style='max-width:100%;max-height:100%;object-fit:contain;'></div>`; return `<div style='width:54px;height:54px;border-radius:16px;background:#1e293b;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:18px;'>${(club.name||'?').charAt(0)}</div>`; }
+      const headHTML = `<div style='display:flex;align-items:center;gap:18px;padding:4px 4px 14px;border-bottom:1px solid #e3e8ef;margin-bottom:14px;'>
+        ${logoTag(clubAObj)}
+        <div style='flex:1;display:flex;flex-direction:column;gap:4px;'>
+          <div style='font-size:16px;font-weight:700;'>Bonus Operazione</div>
+          <div style='font-size:13px;opacity:.8;'>${clubAObj? (clubAObj.name||'') : ''}${clubBObj? ` → ${clubBObj.name||''}`:''}</div>
+        </div>
+        ${clubBObj? logoTag(clubBObj):''}
+      </div>`;
+      const html = `<div style='max-height:520px;overflow:auto;padding:4px 2px 2px;'>${headHTML}
+        <style>
+          .bonus-body{font-size:15px;line-height:1.55;}
+          .bonus-body li{font-size:15px;}
+          .bonus-body .small-note{font-size:13px;opacity:.8;}
+          .bonus-body .player-progress-name{font-size:14px;font-weight:600;}
+          .bonus-body .event-line{font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 6px;}
+          .bonus-body .event-line.small-threshold{font-size:16px;}
+          .bonus-body .event-line .icons img{width:26px;height:26px;object-fit:contain;display:inline-block;}
+          .bonus-body .event-line .amount{font-size:19px;font-weight:700;margin-left:4px;}
+        </style>
+        <div class='bonus-body'>
+          <ul style='padding-left:18px;list-style:disc;margin:0;'>${list.join('')}</ul>
+        </div>
+      </div>`;
+      const { modalEl } = openCustomModal({ title:'Bonus operazione', bodyHTML: html, actions:[{key:'close',label:'Chiudi',variant:'btn-primary',cancel:true}] });
+      // Abilita eliminazione singolo bonus direttamente dal popup
+      if(modalEl){
+        modalEl.querySelectorAll('.del-bonus').forEach(btn => {
+          btn.addEventListener('click', async ()=>{
+            try{
+              const idxStr = btn.getAttribute('data-idx');
+              const key = btn.getAttribute('data-key');
+              const idxNum = idxStr!=null ? Number(idxStr) : -1;
+              if(!(await uiConfirm('Confermi eliminazione di questo bonus dall\'operazione?'))) return;
+              const opInData = (data.marketOperations||[]).find(o=> o.id===op.id) || op;
+              if(!opInData) return uiAlert('Operazione non trovata');
+              if(Array.isArray(opInData.bonuses)){
+                if(idxNum>=0 && idxNum<opInData.bonuses.length){ opInData.bonuses.splice(idxNum,1); }
+              } else if(opInData.bonuses && typeof opInData.bonuses==='object'){
+                if(key && Object.prototype.hasOwnProperty.call(opInData.bonuses, key)) delete opInData.bonuses[key];
+                else if(idxNum>=0){
+                  const entries = Object.entries(opInData.bonuses);
+                  entries.splice(idxNum,1);
+                  opInData.bonuses = Object.fromEntries(entries);
+                }
+              }
+              // Normalizza quando vuoto
+              let left = 0;
+              if(Array.isArray(opInData.bonuses)) left = opInData.bonuses.length; else if(opInData.bonuses && typeof opInData.bonuses==='object') left = Object.keys(opInData.bonuses).length; else left = 0;
+              if(left===0) opInData.bonuses = [];
+              try{ await saveData(data); }catch(e){}
+              renderTable();
+              setTimeout(()=> attachRowHandlers(), 30);
+              uiAlert('Bonus eliminato.');
+              try{ modalEl.remove(); }catch(_){ }
+              openBonusDetails(opInData);
+            }catch(e){ uiAlert('Impossibile eliminare bonus'); }
+          });
+        });
+      }
+    } catch(e){ uiAlert('Errore lettura bonus'); }
+  }
+  function openWageDetails(op){
+    try {
+      if(op.wageClubA==null || op.wageClubB==null) { uiAlert('Ripartizione non presente'); return; }
+      const clubA = (data.clubs||[]).find(c=> c.id===op.clubA);
+      const clubB = (data.clubs||[]).find(c=> c.id===op.clubB);
+      const a = Number(op.wageClubA)||0; const b = Number(op.wageClubB)||0; const tot = a + b;
+      const fmt = (n)=> n.toFixed(3).replace(/\.0+$/,'').replace(/(\.[0-9]*?)0+$/,'$1');
+      const seasonLabel = op.loanEndSeason ? `${op.loanEndSeason}/${String(op.loanEndSeason+1).slice(2)}` : '—';
+      function row(club, amount){
+        const name = club? club.name : 'Club';
+        const logo = club && club.logo ? `<a href='club.html?id=${encodeURIComponent(club.id)}' title='Apri club ${club.name||''}' style='text-decoration:none;display:inline-flex;'><span style='width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:#fff;border:1px solid #ddd;overflow:hidden'><img src='${club.logo}' alt='${club.name||''}' style='max-width:100%;max-height:100%;object-fit:contain'></span></a>` : `<div style='width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#1e293b;color:#fff;font-weight:600;font-size:12px;'>${(name||'?')[0]}</div>`;
+        return `<div style='display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eef2f6;'>${logo}<div style='flex:1;font-weight:600;font-size:14px;'>${name}</div><div style='font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;font-weight:700;'>${fmt(amount)}</div></div>`;
+      }
+      const html = `<div style='font-size:15px;display:flex;flex-direction:column;gap:6px;min-width:340px;'>
+        ${row(clubA,a)}
+        ${row(clubB,b)}
+        <div style='display:flex;align-items:center;justify-content:space-between;padding:12px 0 4px;font-size:16px;font-weight:700;'>
+          <span style='opacity:.7;'>Totale</span><span style='font-family:ui-monospace,SFMono-Regular,Menlo,monospace;'>${fmt(tot)}</span>
+        </div>
+        <div style='margin-top:8px;font-size:14px;color:#222;font-weight:600;'><span style='opacity:.75;font-weight:600;'>Scadenza prestito:</span> <span style='font-size:16px;'>${seasonLabel}</span></div>
+      </div>`;
+      openCustomModal({ title:'Ripartizione stipendio', bodyHTML: html, actions:[{key:'close',label:'Chiudi',variant:'btn-primary',cancel:true}] });
+    } catch(e){ uiAlert('Errore ripartizione'); }
+  }
+  function openRedeemDetails(op){
+    try {
+      if(!(op.type==='prestito_diritto'||op.type==='prestito_obbligo') || !op.redeemPrice){ uiAlert('Nessun riscatto definito'); return; }
+      const clubA = (data.clubs||[]).find(c=> c.id===op.clubA);
+      const clubB = (data.clubs||[]).find(c=> c.id===op.clubB);
+      function logo(club){ if(!club) return ''; if(club.logo) return `<div style='width:56px;height:56px;border-radius:16px;background:#fff;border:1px solid #d9e2ec;display:flex;align-items:center;justify-content:center;overflow:hidden;'><img src='${club.logo}' style='max-width:100%;max-height:100%;object-fit:contain;'/></div>`; return `<div style='width:56px;height:56px;border-radius:16px;background:#1e293b;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;'>${(club.name||'?')[0]}</div>`; }
+      const head = `<div style='display:flex;align-items:center;gap:18px;padding:6px 4px 14px;border-bottom:1px solid #e3e8ef;margin-bottom:14px;'>${logo(clubA)}<div style='flex:1;display:flex;flex-direction:column;gap:4px;'><div style='font-size:16px;font-weight:700;'>Clausola di riscatto</div><div style='font-size:13px;opacity:.8;'>${clubA?clubA.name:''}${clubB?` → ${clubB.name}`:''}</div></div>${logo(clubB)}</div>`;
+      const players = (op.players||[]).map(p=> p.playerName || p.playerId).join(', ');
+      const price = Number(op.redeemPrice)||0;
+      const body = `<div style='min-width:360px;max-width:520px;'>${head}<div style='font-size:15px;line-height:1.55;display:flex;flex-direction:column;gap:12px;'>`+
+        `<div style='font-size:15px;'><span style='opacity:.65;'>Giocatori:</span> <strong style='font-size:16px;'>${players||'-'}</strong></div>`+
+        `<div style='font-size:15px;'><span style='opacity:.65;'>Prezzo fissato:</span> <strong style='font-size:20px;'>${price}</strong></div>`+
+        `<div style='font-size:13px;color:#555;'>La cifra di riscatto è quella concordata al momento della registrazione del prestito.</div>`+
+      `</div></div>`;      openCustomModal({ title:'Riscatto', bodyHTML: body, actions:[{key:'close',label:'Chiudi',variant:'btn-primary',cancel:true}] });
+    } catch(e){ uiAlert('Errore visualizzazione riscatto'); }
+  }
+
+  // Popup per pagamenti dilazionati
+  function openDeferredDetails(op){
+    try {
+      if(!op.deferredPrice || !op.deferredPrice.amount){ uiAlert('Nessun pagamento dilazionato'); return; }
+      const clubA = (data.clubs||[]).find(c=> c.id===op.clubA);
+      const clubB = (data.clubs||[]).find(c=> c.id===op.clubB);
+      const amount = Number(op.deferredPrice.amount)||0;
+      const dueDate = op.deferredPrice.date || '-';
+      const isPaid = !!op.deferredPrice.paid;
+      const paidDate = op.deferredPrice.paidAt ? new Date(op.deferredPrice.paidAt).toLocaleDateString('it-IT') : null;
+      const fmt = (n)=> n.toFixed(3).replace(/\.0+$/,'').replace(/(\.[0-9]*?)0+$/,'$1');
+      const dueDateFmt = dueDate !== '-' ? new Date(dueDate).toLocaleDateString('it-IT') : '-';
+      const players = (op.players||[]).map(p=> p.playerName || p.playerId).join(', ');
+      
+      function logo(club){ if(!club) return ''; if(club.logo) return `<div style='width:56px;height:56px;border-radius:16px;background:#fff;border:1px solid #d9e2ec;display:flex;align-items:center;justify-content:center;overflow:hidden;'><img src='${club.logo}' style='max-width:100%;max-height:100%;object-fit:contain;'/></div>`; return `<div style='width:56px;height:56px;border-radius:16px;background:#1e293b;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;'>${(club.name||'?')[0]}</div>`; }
+      
+      const head = `<div style='display:flex;align-items:center;gap:18px;padding:6px 4px 14px;border-bottom:1px solid #e3e8ef;margin-bottom:14px;'>${logo(clubA)}<div style='flex:1;display:flex;flex-direction:column;gap:4px;'><div style='font-size:16px;font-weight:700;'>Pagamento Dilazionato</div><div style='font-size:13px;opacity:.8;'>${clubA?clubA.name:''}${clubB?` ← ${clubB.name}`:''}</div></div>${logo(clubB)}</div>`;
+      
+      const statusBadge = isPaid 
+        ? `<span style='display:inline-flex;align-items:center;gap:6px;padding:6px 14px;background:#dcfce7;color:#166534;border-radius:20px;font-weight:600;font-size:14px;'>✓ Pagato${paidDate ? ` il ${paidDate}` : ''}</span>`
+        : `<span style='display:inline-flex;align-items:center;gap:6px;padding:6px 14px;background:#fef3c7;color:#92400e;border-radius:20px;font-weight:600;font-size:14px;'>⏳ In attesa</span>`;
+      
+      const body = `<div style='min-width:360px;max-width:520px;'>${head}<div style='font-size:15px;line-height:1.55;display:flex;flex-direction:column;gap:14px;'>`+
+        `<div style='display:flex;justify-content:space-between;align-items:center;'><span style='opacity:.65;'>Stato:</span> ${statusBadge}</div>`+
+        `<div style='font-size:15px;'><span style='opacity:.65;'>Giocatori:</span> <strong style='font-size:16px;'>${players||'-'}</strong></div>`+
+        `<div style='font-size:15px;'><span style='opacity:.65;'>Importo:</span> <strong style='font-size:22px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;'>${fmt(amount)}</strong></div>`+
+        `<div style='font-size:15px;'><span style='opacity:.65;'>Scadenza:</span> <strong style='font-size:16px;'>${dueDateFmt}</strong></div>`+
+        `<div style='font-size:13px;color:#555;margin-top:4px;'>Il pagamento dilazionato viene versato dal club acquirente (${clubB?clubB.name:'B'}) al club cedente (${clubA?clubA.name:'A'}) alla data concordata.</div>`+
+      `</div></div>`;
+      
+      const actions = isPaid 
+        ? [{key:'close',label:'Chiudi',variant:'btn-primary',cancel:true}]
+        : [
+            {key:'pay',label:'💰 Effettua pagamento',variant:'btn-primary'},
+            {key:'close',label:'Chiudi',variant:'btn-outline',cancel:true}
+          ];
+      
+      openCustomModal({ title:'Pagamento Dilazionato', bodyHTML: body, actions, onAction: async (key)=>{
+        if(key === 'pay'){
+          const confirmed = await uiConfirm(`Confermi il pagamento dilazionato di ${fmt(amount)} da ${clubB?clubB.name:'Club B'} a ${clubA?clubA.name:'Club A'}?`);
+          if(!confirmed) return;
+          try {
+            // Registra transazioni finanziarie
+            addFinancialTransaction(data, clubB.id, { description: `Pagamento dilazionato per ${players||'giocatore'}`, sign: '-', amount: amount, meta:{ type:'deferred_payment', opId: op.id, toClub: clubA.id } });
+            addFinancialTransaction(data, clubA.id, { description: `Incasso dilazionato per ${players||'giocatore'}`, sign: '+', amount: amount, meta:{ type:'deferred_payment', opId: op.id, fromClub: clubB.id } });
+            // Segna come pagato
+            op.deferredPrice.paid = true;
+            op.deferredPrice.paidAt = new Date().toISOString();
+            await saveData(data);
+            uiAlert('Pagamento registrato con successo!');
+            renderTable();
+            attachRowHandlers();
+            try{ window.dispatchEvent(new Event('bbslDataUpdated')); }catch(_){ }
+          } catch(err){
+            uiAlert('Errore durante il pagamento: ' + (err&&err.message?err.message:String(err)));
+          }
+        }
+      }});
+    } catch(e){ uiAlert('Errore visualizzazione pagamento dilazionato'); console.error(e); }
+  }
+  
+  // reusable modal for add/edit operations
+  async function openOpModal(existing){
+    const isEdit = !!existing;
+  // Costruisci opzioni stagioni per scadenza prestito: dalla stagione corrente fino al 2029/30
+  const currentYear = getSeasonStartYear(new Date());
+  const maxYear = 2029; // ultimo anno di inizio stagione (2029/30)
+  function seasonLabel(y){ return y + '/' + String(y+1).slice(2); }
+  let loanSeasonOptions = '';
+  for(let y=currentYear; y<=maxYear; y++){ loanSeasonOptions += `<option value="${y}">${seasonLabel(y)}</option>`; }
+    const body = `
+      <form id="opForm" onsubmit="return false;">
+        <label style="display:block;margin:8px 0">Tipo
+          <select name="type" required>
+            <option value="trasferimento">Trasferimento definitivo</option>
+            <option value="prestito">Prestito secco</option>
+            <option value="prestito_diritto">Prestito con diritto di riscatto</option>
+            <option value="prestito_obbligo">Prestito con obbligo di riscatto</option>
+            <option value="scambio">Scambio</option>
+            <option value="scambio_conguaglio">Scambio con conguaglio</option>
+            <option value="rinnovo">Rinnovo contratto</option>
+            <option value="lascia_serie_a">Giocatore lascia la Serie A</option>
+            <option value="trasferimento_originalita">Trasferimento originalità</option>
+          </select>
+        </label>
+        <label style="display:block;margin:8px 0">Data operazione
+          <input name="opDate" type="date" style="width:170px">
+        </label>
+        <label style="display:block;margin:8px 0">Club A (cedente)
+          <select name="clubA" required>${clubOptions}</select>
+        </label>
+  <label style="display:block;margin:8px 0">Club B (acquirente)
+          <select name="clubB"><option value="">-</option>${clubOptions}</select>
+        </label>
+        <label style="display:block;margin:8px 0">Giocatori
+          <div class="chips-wrap" style="min-height:34px;margin-bottom:6px"></div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <input class="players-input" placeholder="Clicca per cercare e aggiungere" style="flex:1;max-width:420px">
+            <div class="selected-player-name" style="min-width:160px;max-width:260px;padding:6px 8px;border-radius:6px;background:#f7f7f7;border:1px solid #e0e0e0;color:#222;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">&nbsp;</div>
+          </div>
+          <input type="hidden" name="players" class="players-hidden">
+          <div class="suggestions-wrap" style="border:1px solid #ddd;background:#fff;display:none;margin-top:6px;max-height:220px;overflow:auto"></div>
+          <div class="modal-debug-log" style="font-size:12px;color:#900;margin-top:6px;max-height:120px;overflow:auto;display:none"></div>
+        </label>
+        <label class="price-label" style="display:block;margin:8px 0">Prezzo
+          <input name="price" type="number" step="1" min="0" style="width:140px">
+        </label>
+        <label class="redeem-price-label" style="display:none;margin:8px 0">Prezzo riscatto
+          <input name="redeemPrice" type="number" step="1" min="0" style="width:140px">
+        </label>
+        <label class="deferred-price-wrapper" style="display:none;margin:8px 0">Prezzo dilazionato
+          <input name="deferredPriceAmount" type="number" step="1" min="0" style="width:140px" placeholder="Importo">
+          <input name="deferredPriceDate" type="date" style="margin-left:10px">
+          <span style="font-size:11px;color:#555;margin-left:6px">Data esecuzione</span>
+        </label>
+        <label class="loan-expiry-label" style="display:none;margin:8px 0">Scadenza prestito
+          <select name="loanEndSeason" style="width:160px">
+            <option value="">-</option>
+            ${loanSeasonOptions}
+          </select>
+        </label>
+        <fieldset class="wage-split-field" style="display:none;margin:12px 0;padding:10px 12px;border:1px solid #ddd;border-radius:8px;">
+          <legend style="font-size:12px;font-weight:600;padding:0 4px;">Ripartizione stipendio (manuale)</legend>
+          <div style="font-size:12px;margin-bottom:6px;">Totale attuale stipendio selezionato: <strong class="ws-total">-</strong></div>
+          <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;">
+            <label style="display:flex;flex-direction:column;font-size:12px;gap:4px;">Quota Club A
+              <input name="wageClubA" type="number" step="0.005" min="0" style="width:140px" autocomplete="off">
+            </label>
+            <label style="display:flex;flex-direction:column;font-size:12px;gap:4px;">Quota Club B
+              <input name="wageClubB" type="number" step="0.005" min="0" style="width:140px" autocomplete="off">
+            </label>
+            <div class="ws-check" style="font-size:12px;color:#555;min-width:160px;">Somma: <span class="ws-sum">-</span></div>
+          </div>
+          <div class="wage-split-error" style="display:none;color:#b00020;font-size:12px;margin-top:6px;font-weight:600;"></div>
+        </fieldset>
+        <fieldset style="border:1px dashed #ddd;padding:8px;margin-top:10px">
+          <legend style="font-size:13px">Bonus operazione</legend>
+          <div class="bonuses-wrap" style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px"></div>
+          <button type="button" class="btn-add-bonus" style="width:160px">Aggiungi bonus</button>
+          <div style="font-size:12px;color:#666;margin-top:6px">Aggiungi uno o più bonus legati all'operazione (presenze, salvezza, promozione, vittoria o bonus legati a eventi).</div>
+        </fieldset>
+        <fieldset class="contract-decisions" style="display:none;border:1px solid #ddd;padding:10px 12px;margin-top:14px;border-radius:8px;">
+          <legend style="font-size:13px;font-weight:600">Contratti (solo trasferimenti / scambi)</legend>
+          <div class="contract-help" style="font-size:12px;color:#555;margin-bottom:8px;line-height:1.4">Per ogni giocatore scegli se mantenere il contratto precedente (stessi anni rimanenti e stipendio) oppure assegnare un nuovo contratto in base alla quota attuale (1 anno 25%, 2 anni 50%, 3 anni 75%, 4 anni 100%).</div>
+          <div class="contract-items" style="display:flex;flex-direction:column;gap:10px"></div>
+        </fieldset>        <fieldset class="rinnovo-section" style="display:none;border:1px solid #ddd;padding:10px 12px;margin-top:14px;border-radius:8px;">
+          <legend style="font-size:13px;font-weight:600">Rinnovo contratto</legend>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div class="rinnovo-current" style="font-size:12px;color:#333;background:#fafafa;border:1px solid #eee;padding:8px;border-radius:6px;line-height:1.5;white-space:pre-wrap"></div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;">Nuova durata
+              <select name="rinnovoYears" style="width:80px">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+              </select>
+            </label>
+            <div style="display:flex;flex-direction:column;gap:4px;font-size:13px;margin-top:4px;">
+              <label style="display:flex;align-items:center;gap:6px;">
+                <input type="radio" name="rinnovoQuoteMode" value="current" checked> <span>Usa quota attuale</span>
+                <span class="rinnovo-auto-wage" style="margin-left:8px;font-size:12px;color:#222;font-weight:600"></span>
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;">
+                <input type="radio" name="rinnovoQuoteMode" value="custom"> <span>Quota manuale</span>
+                <input type="number" name="rinnovoCustomQuote" placeholder="Quota" style="margin-left:10px;width:70px" min="0" step="1" disabled>
+                <span class="rinnovo-custom-wage" style="margin-left:8px;font-size:12px;color:#222;font-weight:600"></span>
+              </label>
+            </div>
+          </div>
+        </fieldset>
+        <fieldset class="originality-transfer-section" style="display:none;border:1px solid #ddd;padding:10px 12px;margin-top:14px;border-radius:8px;">
+          <legend style="font-size:13px;font-weight:600">Trasferimento originalità</legend>
+          <div style="font-size:12px;color:#555;margin-bottom:12px;line-height:1.4">
+            Il Club A (che detiene l'originalità) cede il titolo al Club B (che ha un DUP e diventa ORIG).
+          </div>
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div style="background:#f5f5f5;padding:10px;border-radius:6px;">
+              <div style="font-size:12px;font-weight:600;margin-bottom:8px;">Club A (cede originalità):</div>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+                Quotazione per contratto DUP:
+                <select name="origClubAQuote" style="width:180px">
+                  <option value="initial">Quotazione iniziale</option>
+                  <option value="current">Quotazione attuale</option>
+                </select>
+              </label>
+              <div style="font-size:11px;color:#666;margin-top:4px;">Il Club A diventa DUP con contratto annuale alla quota scelta.</div>
+            </div>
+            <div style="background:#f5f5f5;padding:10px;border-radius:6px;">
+              <div style="font-size:12px;font-weight:600;margin-bottom:8px;">Club B (riceve originalità):</div>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+                Tipo contratto:
+                <select name="origClubBContract" style="width:200px">
+                  <option value="keep">Eredita contratto Club A</option>
+                  <option value="new">Nuovo contratto</option>
+                </select>
+              </label>
+              <div class="orig-new-contract-years" style="display:none;margin-top:8px;">
+                <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+                  Anni nuovo contratto:
+                  <select name="origClubBYears" style="width:80px">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                  </select>
+                </label>
+              </div>
+              <div style="font-size:11px;color:#666;margin-top:4px;">Il Club B diventa ORIG (originalità).</div>
+            </div>
+          </div>
+        </fieldset>
+      </form>
+    `;
+
+    const { modalEl, whenClosed } = openCustomModal({ title: isEdit ? 'Modifica operazione' : 'Aggiungi operazione', bodyHTML: body, actions: [ { key:'cancel', label:'Annulla', variant:'btn-outline', cancel:true }, { key:'save', label:isEdit? 'Salva modifiche' : 'Salva', variant:'btn-primary' } ] });
+
+    // small UX: hide/show Club B for types that don't need it
+    const dateInput = modalEl.querySelector('input[name="opDate"]');
+    if(dateInput && !isEdit){
+      const today = new Date();
+      const pad = n => String(n).padStart(2,'0');
+      dateInput.value = `${today.getFullYear()}-${pad(today.getMonth()+1)}-${pad(today.getDate())}`;
+    }
+    const typeSelect = modalEl.querySelector('select[name="type"]');
+    const clubBSelect = modalEl.querySelector('select[name="clubB"]');  const rinnovoSection = modalEl.querySelector('.rinnovo-section');
+  const rinnovoCurrentBox = modalEl.querySelector('.rinnovo-current');
+  const rinnovoYearsSel = modalEl.querySelector('select[name="rinnovoYears"]');
+  const rinnovoAutoWageSpan = modalEl.querySelector('.rinnovo-auto-wage');
+  const rinnovoQuoteModeRadios = modalEl.querySelectorAll('input[name="rinnovoQuoteMode"]');
+  const rinnovoCustomQuoteInput = modalEl.querySelector('input[name="rinnovoCustomQuote"]');
+  const rinnovoCustomWageSpan = modalEl.querySelector('.rinnovo-custom-wage');
+    const loanExpiryLabel = modalEl.querySelector('.loan-expiry-label');
+    const loanExpirySelect = modalEl.querySelector('select[name="loanEndSeason"]');
+    const redeemPriceLabel = modalEl.querySelector('.redeem-price-label');
+    const redeemPriceInput = modalEl.querySelector('input[name="redeemPrice"]');
+    const priceLabel = modalEl.querySelector('.price-label');
+    const deferredWrapper = modalEl.querySelector('.deferred-price-wrapper');
+    function refreshClubBVisibility(){
+      const t = typeSelect.value;
+  if(t === 'lascia_serie_a' || t==='rinnovo') { clubBSelect.closest('label').style.display = 'none'; }
+  else { clubBSelect.closest('label').style.display = ''; }
+      // Prestiti: mostra campo scadenza
+      const isLoan = (t==='prestito' || t==='prestito_diritto' || t==='prestito_obbligo');
+      if(loanExpiryLabel) loanExpiryLabel.style.display = isLoan ? 'block' : 'none';
+      // Riscatto: mostra campo prezzo riscatto
+      const isRedeem = (t==='prestito_diritto' || t==='prestito_obbligo');
+      if(redeemPriceLabel) redeemPriceLabel.style.display = isRedeem ? 'block':'none';
+      if(priceLabel){ priceLabel.querySelector('span.price-label-text')?.remove(); }
+  // Rinnovo: mostra solo se tipo rinnovo
+  if(rinnovoSection) rinnovoSection.style.display = (t==='rinnovo') ? 'block':'none';
+      // Prezzo dilazionato solo per trasferimento / scambi (non prestiti, non rinnovo)
+      if(deferredWrapper){ deferredWrapper.style.display = ['trasferimento','scambio','scambio_conguaglio'].includes(t) ? 'block' : 'none'; }
+      // Se rinnovo: nascondi prezzo e bonus
+      const priceWrapper = modalEl.querySelector('.price-label');
+      const bonusesFieldset = modalEl.querySelector('fieldset legend')?.textContent?.includes('Bonus operazione') ? modalEl.querySelector('fieldset legend').parentElement : modalEl.querySelector('fieldset');
+      if(t==='rinnovo'){
+        if(priceWrapper){ priceWrapper.style.display='none'; const input=priceWrapper.querySelector('input[name="price"]'); if(input) input.value=''; }
+        // fieldset bonus ha legend "Bonus operazione" (il primo con quel testo)
+        const bonusFs = Array.from(modalEl.querySelectorAll('fieldset')).find(fs => fs.querySelector('legend') && /Bonus operazione/i.test(fs.querySelector('legend').textContent));
+        if(bonusFs){ bonusFs.style.display='none'; }
+      } else {
+        if(priceWrapper){ priceWrapper.style.display='block'; }
+        const bonusFs = Array.from(modalEl.querySelectorAll('fieldset')).find(fs => fs.querySelector('legend') && /Bonus operazione/i.test(fs.querySelector('legend').textContent));
+        if(bonusFs){ bonusFs.style.display='block'; }
+      }
+      // Trasferimento originalità: mostra sezione dedicata
+      const origTransferSection = modalEl.querySelector('.originality-transfer-section');
+      if(origTransferSection){
+        origTransferSection.style.display = (t==='trasferimento_originalita') ? 'block' : 'none';
+      }
+    }
+    typeSelect.addEventListener('change', refreshClubBVisibility);
+    refreshClubBVisibility();
+
+    // Trasferimento originalità: toggle anni nuovo contratto Club B
+    const origClubBContractSel = modalEl.querySelector('select[name="origClubBContract"]');
+    const origNewContractYearsDiv = modalEl.querySelector('.orig-new-contract-years');
+    if(origClubBContractSel && origNewContractYearsDiv){
+      origClubBContractSel.addEventListener('change', () => {
+        origNewContractYearsDiv.style.display = origClubBContractSel.value === 'new' ? 'block' : 'none';
+      });
+    }
+
+  // Player suggestion / chips UI
+  const playersInput = modalEl.querySelector('.players-input');
+  const suggestionsWrap = modalEl.querySelector('.suggestions-wrap');
+  const chipsWrap = modalEl.querySelector('.chips-wrap');
+  const selectedNameEl = modalEl.querySelector('.selected-player-name');
+  const hiddenInput = modalEl.querySelector('input.players-hidden');
+  const priceInput = modalEl.querySelector('input[name="price"]');
+  const wageSplitField = modalEl.querySelector('.wage-split-field');
+  const wageClubAInput = modalEl.querySelector('input[name="wageClubA"]');
+  const wageClubBInput = modalEl.querySelector('input[name="wageClubB"]');
+  const wsTotalEl = wageSplitField ? wageSplitField.querySelector('.ws-total') : null;
+  const wsSumEl = wageSplitField ? wageSplitField.querySelector('.ws-sum') : null;
+  const wsErrorEl = wageSplitField ? wageSplitField.querySelector('.wage-split-error') : null;
+  const debugLog = modalEl.querySelector('.modal-debug-log');
+  if(debugLog) debugLog.style.display='none'; // niente scritte rosse
+  // Stato semplice e affidabile
+  let selectedIds = [];
+  // Map of playerId -> contractDecision for edit mode prefill
+  let existingContractDecisions = {};
+  if(isEdit && Array.isArray(existing.players)){
+    existing.players.forEach(px => {
+      if(px && px.playerId && px.contractDecision) existingContractDecisions[px.playerId] = px.contractDecision;
+    });
+  }
+  function updateHidden(){ hiddenInput.value = selectedIds.join(','); }
+  function updateSelectedName(){
+    if(!selectedNameEl) return;
+    if(!selectedIds.length){ selectedNameEl.textContent='\u00A0'; return; }
+    const firstId = selectedIds[0];
+    const pl = (data.players||[]).find(p=> p.id===firstId);
+    selectedNameEl.textContent = (pl && pl.name) ? pl.name : firstId;
+  }
+  function renderChips(){
+    chipsWrap.innerHTML='';
+    selectedIds.forEach(pid => {
+      const pl = (data.players||[]).find(p=> p.id===pid) || { id: pid, name: pid };
+      const chip = document.createElement('span');
+      chip.className='player-chip';
+      chip.dataset.playerId = pid;
+      chip.style='display:inline-block;padding:6px 8px;border-radius:14px;background:#eef;border:1px solid #ccd;margin-right:6px;margin-bottom:6px;font-size:13px';
+      chip.textContent = pl.name || pl.id;      const btn = document.createElement('button');
+      btn.type='button'; btn.textContent='×'; btn.style='margin-left:8px;border:0;background:transparent;cursor:pointer';
+  btn.addEventListener('click', (e)=>{ 
+    e.stopPropagation(); 
+    console.log('[mercato] rimozione chip', pid, 'selectedIds prima:', selectedIds.slice());
+    selectedIds = selectedIds.filter(x=> x!==pid); 
+    console.log('[mercato] rimozione chip', pid, 'selectedIds dopo:', selectedIds.slice());
+    renderChips(); 
+    updateHidden(); 
+    updateSelectedName(); 
+    maybeAutoPrice(); 
+    updateManualWageSplit(); 
+    refreshContractDecisionsVisibility(); 
+  });
+      chip.appendChild(btn);
+      chipsWrap.appendChild(chip);
+    ensureContractRow(pid, existingContractDecisions[pid]);
+    });updateHidden();
+    updateSelectedName();
+  maybeAutoPrice();
+  updateManualWageSplit();
+  refreshContractDecisionsVisibility();
+  // Aggiorna i selettori giocatori nei bonus
+  if(typeof refreshAllBonusPlayerLists === 'function') refreshAllBonusPlayerLists();
+  }
+  function addChip(pid){
+    try {
+      if(!pid) { console.warn('[mercato] addChip: pid vuoto'); return; }
+      if(!selectedIds.includes(pid)) {
+        selectedIds.push(pid);
+      } else {
+        console.log('[mercato] addChip: già presente', pid);
+      }
+      renderChips();
+      // verifica DOM
+      const domIds = Array.from(chipsWrap.querySelectorAll('[data-player-id]')).map(e=>e.getAttribute('data-player-id'));
+      console.log('[mercato] addChip dopo render -> selectedIds:', selectedIds, 'domIds:', domIds, 'hidden:', hiddenInput.value);
+      if(!domIds.includes(pid)){
+        // fallback emergenza: crea manualmente un chip minimale
+        console.warn('[mercato] fallback chip manuale per', pid);
+        const span = document.createElement('span');
+        span.className='player-chip';
+        span.dataset.playerId = pid;
+        span.style='display:inline-block;padding:6px 8px;border-radius:14px;background:#eef;border:1px solid #ccd;margin-right:6px;margin-bottom:6px;font-size:13px';
+        span.textContent = pid;
+        chipsWrap.appendChild(span);
+        hiddenInput.value = selectedIds.join(',');
+      }
+      if(selectedNameEl && selectedNameEl.textContent.trim()===''){
+        const pl = (data.players||[]).find(x=> x.id===pid);
+        selectedNameEl.textContent = pl?.name || pid;
+      }
+    maybeAutoPrice();
+  updateManualWageSplit();
+    } catch(err){ console.error('[mercato] addChip errore', err); }
+  }
+
+  // ---- Contract decision per player (trasferimento / scambio) ----
+  const contractBox = modalEl.querySelector('.contract-decisions');
+  const contractItems = modalEl.querySelector('.contract-items');  function refreshContractDecisionsVisibility(){
+    if(!contractBox) return;
+    const t = typeSelect.value;
+    const needs = (t==='trasferimento' || t==='scambio' || t==='scambio_conguaglio');
+    contractBox.style.display = needs && selectedIds.length ? 'block' : 'none';
+    if(!needs){ contractItems.innerHTML=''; }
+    // Rimuovi righe contrattuali per giocatori non più selezionati
+    if(contractItems){
+      const existingRows = contractItems.querySelectorAll('[data-ctr]');
+      existingRows.forEach(row => {
+        const pid = row.getAttribute('data-ctr');
+        if(!selectedIds.includes(pid)){
+          row.remove();
+        }
+      });
+    }
+  }
+  typeSelect.addEventListener('change', refreshContractDecisionsVisibility);  function calcWageFromQuote(q, years){ const perc={1:0.25,2:0.50,3:0.75,4:1.0}[years]||0.25; return Math.round(Number(q||0)*perc*1000)/1000; }
+  function ensureContractRow(pid, existingDecision){
+    if(!contractItems) return;
+    const t = typeSelect.value;
+    if(!(t==='trasferimento' || t==='scambio' || t==='scambio_conguaglio')) return;
+    if(contractItems.querySelector(`[data-ctr='${pid}']`)) return; // already
+    const pl = (data.players||[]).find(p=> p.id===pid);
+    const name = pl?.name || pid;
+    // find existing contract from club A (cedente) roster
+    const clubAId = modalEl.querySelector('select[name="clubA"]').value;
+    const clubAObj = (data.clubs||[]).find(c=> c.id===clubAId);
+    let prev = null;
+    if(clubAObj && Array.isArray(clubAObj.roster)) prev = clubAObj.roster.find(r=> r.playerId===pid && (r.status==='active' || r.status==='loaned'));
+    const quote = Number(pl?.quote)||0;
+    // Determine which radio to pre-check based on existingDecision or default
+    const ed = existingDecision || {};
+    const edMode = ed.mode || (prev ? 'keep' : 'new');
+    const edYears = ed.years || 1;
+    const edCustomQuote = ed.customQuote || 0;
+    const row = document.createElement('div');
+    row.dataset.ctr = pid;
+    row.style = 'border:1px solid #eee;padding:8px 10px;border-radius:6px;background:#fafafa;';    row.innerHTML = `<div style='display:flex;flex-direction:column;gap:6px;'>
+        <div style='display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;'>
+          <div style='font-weight:600;'>${name}</div>
+          <div style='font-size:11px;color:#555'>Quota attuale: <strong>${quote}</strong>${prev?` • Contratto attuale: ${prev.wage} / ${prev.contractYears}a`:' • Nessun contratto attivo trovato'}</div>
+        </div>
+        <div style='display:flex;flex-direction:column;gap:4px;font-size:13px;'>
+          <label style='display:flex;align-items:center;gap:6px;'>
+            <input type='radio' name='ctr_${pid}' value='keep' ${prev?'':" disabled"} ${edMode==='keep'?'checked':''}> <span>Mantieni contratto precedente</span>
+          </label>
+          <label style='display:flex;align-items:center;gap:6px;'>
+            <input type='radio' name='ctr_${pid}' value='new' ${edMode==='new'?'checked':''}> <span>Nuovo contratto (quota attuale)</span>
+            <select name='years_${pid}' style='margin-left:10px;width:70px'>
+              <option value='1' ${edMode==='new' && edYears===1?'selected':''}>1a</option>
+              <option value='2' ${edMode==='new' && edYears===2?'selected':''}>2a</option>
+              <option value='3' ${edMode==='new' && edYears===3?'selected':''}>3a</option>
+              <option value='4' ${edMode==='new' && edYears===4?'selected':''}>4a</option>
+            </select>
+            <span class='auto-wage' style='margin-left:8px;font-size:12px;color:#333'></span>
+          </label>
+          <label style='display:flex;align-items:center;gap:6px;'>
+            <input type='radio' name='ctr_${pid}' value='custom' ${edMode==='custom'?'checked':''}> <span>Quota manuale</span>
+            <input type='number' name='customQuote_${pid}' placeholder='Quota' style='margin-left:10px;width:70px' min='0' step='1' value='${edMode==='custom'?edCustomQuote:''}'>
+            <select name='customYears_${pid}' style='margin-left:6px;width:70px'>
+              <option value='1' ${edMode==='custom' && edYears===1?'selected':''}>1a</option>
+              <option value='2' ${edMode==='custom' && edYears===2?'selected':''}>2a</option>
+              <option value='3' ${edMode==='custom' && edYears===3?'selected':''}>3a</option>
+              <option value='4' ${edMode==='custom' && edYears===4?'selected':''}>4a</option>
+            </select>
+            <span class='custom-wage' style='margin-left:8px;font-size:12px;color:#333'></span>
+          </label>
+        </div>
+      </div>`;    contractItems.appendChild(row);
+    const yearsSel = row.querySelector(`select[name='years_${pid}']`);
+    const customQuoteInput = row.querySelector(`input[name='customQuote_${pid}']`);
+    const customYearsSel = row.querySelector(`select[name='customYears_${pid}']`);
+    const radios = row.querySelectorAll(`input[name='ctr_${pid}']`);
+    const autoSpan = row.querySelector('.auto-wage');
+    const customSpan = row.querySelector('.custom-wage');
+    function refresh(){
+      const val = Array.from(radios).find(r=> r.checked)?.value;
+      if(val==='new'){
+        yearsSel.disabled = false;
+        customQuoteInput.disabled = true;
+        customYearsSel.disabled = true;
+        const years = Number(yearsSel.value)||1;
+        autoSpan.textContent = 'Stipendio: '+calcWageFromQuote(quote, years);
+        customSpan.textContent = '';
+      } else if(val==='custom'){
+        yearsSel.disabled = true;
+        customQuoteInput.disabled = false;
+        customYearsSel.disabled = false;
+        autoSpan.textContent = '';
+        const cq = Number(customQuoteInput.value)||0;
+        const cy = Number(customYearsSel.value)||1;
+        customSpan.textContent = cq>0 ? 'Stipendio: '+calcWageFromQuote(cq, cy) : '';
+      } else {
+        yearsSel.disabled = true;
+        customQuoteInput.disabled = true;
+        customYearsSel.disabled = true;
+        customSpan.textContent = '';
+        if(prev) autoSpan.textContent = `Stipendio mantenuto: ${prev.wage}`;
+        else autoSpan.textContent = '—';
+      }
+    }
+    yearsSel.addEventListener('change', refresh);
+    customQuoteInput.addEventListener('input', refresh);
+    customYearsSel.addEventListener('change', refresh);
+    radios.forEach(r=> r.addEventListener('change', refresh));
+    refresh();
+  }
+  function collectContractDecisions(){
+    const out = {};
+    selectedIds.forEach(pid => {
+      const radios = modalEl.querySelectorAll(`input[name='ctr_${pid}']`);
+      if(!radios.length) return;
+      const val = Array.from(radios).find(r=> r.checked)?.value || 'new';
+      if(val==='keep') out[pid] = { mode:'keep' };
+      else if(val==='custom'){
+        const customQuoteInput = modalEl.querySelector(`input[name='customQuote_${pid}']`);
+        const customYearsSel = modalEl.querySelector(`select[name='customYears_${pid}']`);
+        const customQuote = Number(customQuoteInput?.value)||0;
+        const years = Number(customYearsSel?.value)||1;
+        out[pid] = { mode:'custom', years, customQuote };
+      } else {
+        const yearsSel = modalEl.querySelector(`select[name='years_${pid}']`);
+        const years = Number(yearsSel?.value)||1;
+        out[pid] = { mode:'new', years };
+      }
+    });
+    return out;
+  }
+
+
+  // --- Auto prezzo per 'lascia_serie_a' (doppio quotazione) ---
+  let manualPriceDirty = false;
+  if(priceInput){
+    priceInput.addEventListener('input', ()=>{ manualPriceDirty = true; priceInput.dataset.auto=''; });
+  }
+  function getPlayerLastQuote(pid){
+    const pl = (data.players||[]).find(p=> p.id===pid);
+    let q = (pl && pl.quote!=null) ? Number(pl.quote) : null;
+    if((q==null || isNaN(q) || q===0) && data.meta && Array.isArray(data.meta.allTime)){
+      const snap = data.meta.allTime.find(p=> p.id===pid);
+      if(snap){
+        if(snap.quote) q = Number(snap.quote);
+        else if(Array.isArray(snap.history)){
+          const hist = snap.history.slice().filter(h=> h && h.quote!=null);
+          hist.sort((a,b)=> new Date(b.date||b.ts) - new Date(a.date||a.ts));
+          if(hist[0] && hist[0].quote!=null) q = Number(hist[0].quote);
+        }
+      }
+    }
+    return isNaN(q) || q==null ? 0 : q;
+  }
+  function computeLeaveSerieAPrice(){
+    if(typeSelect.value !== 'lascia_serie_a') return null;
+    if(!selectedIds.length) return 0;
+    let total = 0; selectedIds.forEach(pid=>{ total += getPlayerLastQuote(pid)*2; });
+    return Math.round(total);
+  }
+  function maybeAutoPrice(){
+    if(!priceInput) return;
+    if(typeSelect.value !== 'lascia_serie_a') return;
+    const computed = computeLeaveSerieAPrice();
+    if(computed==null) return;
+    // Aggiorna se l'utente non ha modificato manualmente, oppure se il campo è vuoto, oppure se è stato impostato in auto prima
+    const isAuto = priceInput.dataset.auto === '1';
+    if(!manualPriceDirty || priceInput.value==='' || isAuto){
+      priceInput.value = String(computed);
+      priceInput.dataset.auto='1';
+    }
+  }
+  typeSelect.addEventListener('change', ()=>{ if(typeSelect.value==='lascia_serie_a') { maybeAutoPrice(); } updateManualWageSplit(); });
+  typeSelect.addEventListener('change', refreshContractDecisionsVisibility);
+  typeSelect.addEventListener('change', handleRinnovoType);
+
+  // ---- RINNOVO LOGICA ----
+  function handleRinnovoType(){
+    const t = typeSelect.value;
+    if(t!=='rinnovo'){ return; }
+    // Filtra suggerimenti giocatori: solo quelli del clubA selezionato
+    refreshRinnovoState();
+  }
+  function calcWageFromQuote(q, years){ const perc={1:0.25,2:0.50,3:0.75,4:1.0}[years]||0.25; return Math.round(Number(q||0)*perc*1000)/1000; }
+  function refreshRinnovoState(){
+    if(typeSelect.value!=='rinnovo') return;
+    const clubAId = modalEl.querySelector('select[name="clubA"]').value;
+    const club = (data.clubs||[]).find(c=> c.id===clubAId);
+    // Seleziona primo giocatore se non già scelto o se quello scelto non appartiene al club
+    selectedIds = selectedIds.filter(pid => club && club.roster.some(r=> r.playerId===pid && r.status==='active'));
+    if(selectedIds.length>1){ selectedIds = [selectedIds[0]]; }
+    renderChips();
+    // Mostra dati contratto attuale
+    const pid = selectedIds[0];
+    let html='';
+    if(pid && club){
+      const entry = club.roster.find(r=> r.playerId===pid && r.status==='active');
+      const pl = (data.players||[]).find(p=> p.id===pid);
+      if(entry && pl){
+        html += `Giocatore: ${pl.name}\nContratto attuale: ${entry.contractYears} anni (${entry.startSeason}-${entry.endSeason})\nQuota origine contratto: ${entry.originalQuote}\nStipendio attuale: ${entry.wage}`;
+        html += `\nQuota attuale: ${pl.quote!=null?pl.quote:'-'}\n`;
+      } else {
+        html += 'Seleziona un giocatore del club scelto.';
+      }
+    } else {
+      html = 'Seleziona un giocatore del club scelto.';
+    }
+    if(rinnovoCurrentBox) rinnovoCurrentBox.textContent = html;
+    refreshRinnovoAutoWage();
+  }  function refreshRinnovoAutoWage(){
+    if(typeSelect.value!=='rinnovo') { 
+      if(rinnovoAutoWageSpan) rinnovoAutoWageSpan.textContent=''; 
+      if(rinnovoCustomWageSpan) rinnovoCustomWageSpan.textContent='';
+      return; 
+    }
+    const years = Number(rinnovoYearsSel?.value)||1;
+    const pid = selectedIds[0];
+    const pl = (data.players||[]).find(p=> p.id===pid);
+    const mode = Array.from(rinnovoQuoteModeRadios).find(r=> r.checked)?.value || 'current';
+    // Abilita/disabilita input quota custom
+    if(rinnovoCustomQuoteInput) rinnovoCustomQuoteInput.disabled = (mode !== 'custom');
+    // Calcola stipendio per quota attuale
+    if(pl && rinnovoAutoWageSpan){ 
+      rinnovoAutoWageSpan.textContent = mode==='current' ? 'Stipendio: '+calcWageFromQuote(pl.quote, years) : ''; 
+    }
+    // Calcola stipendio per quota custom
+    if(rinnovoCustomWageSpan){
+      if(mode==='custom'){
+        const cq = Number(rinnovoCustomQuoteInput?.value)||0;
+        rinnovoCustomWageSpan.textContent = cq>0 ? 'Stipendio: '+calcWageFromQuote(cq, years) : '';
+      } else {
+        rinnovoCustomWageSpan.textContent = '';
+      }
+    }
+  }
+  if(rinnovoYearsSel){ rinnovoYearsSel.addEventListener('change', refreshRinnovoAutoWage); }
+  rinnovoQuoteModeRadios.forEach(r=> r.addEventListener('change', refreshRinnovoAutoWage));
+  if(rinnovoCustomQuoteInput){ rinnovoCustomQuoteInput.addEventListener('input', refreshRinnovoAutoWage); }
+  modalEl.querySelector('select[name="clubA"]').addEventListener('change', ()=>{ if(typeSelect.value==='rinnovo') refreshRinnovoState(); });
+  // Intercetta aggiunta chip manuale per forzare single player in rinnovo
+  const originalAddChip = addChip;
+  addChip = (pid)=>{
+    if(typeSelect.value==='rinnovo'){
+      // sostituisci eventuale precedente
+      selectedIds = [];
+    }
+    originalAddChip(pid);
+    if(typeSelect.value==='rinnovo') refreshRinnovoState();
+  };
+  handleRinnovoType();
+
+  // --- Ripartizione stipendio prestiti (manuale) ---
+  function calcBaseWageForPlayer(pid){
+    try {
+      const clubASelect = modalEl.querySelector('select[name="clubA"]');
+      const clubAId = clubASelect ? clubASelect.value : null;
+      const clubAObj = (data.clubs||[]).find(c=> c.id===clubAId);
+      if(clubAObj && Array.isArray(clubAObj.roster)){
+        const entry = clubAObj.roster.find(r=> r.playerId===pid && (r.status==='active' || r.status==='loaned'));
+        if(entry){
+          // Se il giocatore è già in prestito dal punto di vista del club A, la entry.wage contiene solo la quota residua.
+          // Per la base di ripartizione dobbiamo usare il wage pieno originale (salvato in loanOriginalWage) se presente.
+          if(entry.status==='loaned' && entry.loanOriginalWage != null){ return Number(entry.loanOriginalWage)||0; }
+          if(entry.wage != null){ return Number(entry.wage)||0; }
+        }
+      }
+      // fallback se non trovato: calcolo rapido da quota (come prima)
+      const pl = (data.players||[]).find(p=> p.id===pid); if(!pl) return 0;
+      const quote = Number(pl.quote)||0;
+      return Math.round(quote * 0.25 * 1000)/1000;
+    } catch(e){ return 0; }
+  }
+  function sumSelectedBaseWages(){ return selectedIds.reduce((sum,pid)=> sum + calcBaseWageForPlayer(pid), 0); }
+  function quantize005(v){ return Math.round(v*200)/200; }
+  function fmt3(v){ if(v==null||isNaN(v)) return '-'; const q=quantize005(v); const s=q.toFixed(3).replace(/\.([0-9]*?)0+$/,'.$1').replace(/\.$/,''); return s; }
+  function updateManualWageSplit(){
+    const t = typeSelect.value;
+    const isLoan = (t==='prestito' || t==='prestito_diritto' || t==='prestito_obbligo');
+    if(wageSplitField) wageSplitField.style.display = isLoan ? 'block':'none';
+    if(!isLoan) return;
+    const base = sumSelectedBaseWages();
+    if(wsTotalEl) wsTotalEl.textContent = fmt3(base);
+    const aVal = wageClubAInput && wageClubAInput.value!=='' ? Number(wageClubAInput.value) : null;
+    const bVal = wageClubBInput && wageClubBInput.value!=='' ? Number(wageClubBInput.value) : null;
+    if(aVal!=null) wageClubAInput.value = fmt3(aVal);
+    if(bVal!=null) wageClubBInput.value = fmt3(bVal);
+    let sum = 0; if(aVal!=null) sum+=aVal; if(bVal!=null) sum+=bVal;
+    if(wsSumEl) wsSumEl.textContent = (aVal!=null||bVal!=null)? fmt3(sum):'-';
+    const saveBtn = modalEl.querySelector('button[data-key="save"], .modal-actions button[key="save"]');
+    let error='';
+    if(base>0 && (aVal!=null || bVal!=null)){
+      if(aVal==null || bVal==null){ error='Inserire entrambe le quote.'; }
+      else {
+        const diff = Math.abs(sum-base);
+        if(diff>0.0009) error = `Somma (${fmt3(sum)}) diversa dal totale (${fmt3(base)}). Differenza ${fmt3(diff)}`;
+      }
+    }
+    if(wsErrorEl){ wsErrorEl.textContent=error; wsErrorEl.style.display= error? 'block':'none'; }
+    if(saveBtn) saveBtn.disabled = !!error;
+  }
+  if(wageClubAInput) wageClubAInput.addEventListener('input', updateManualWageSplit);
+  if(wageClubBInput) wageClubBInput.addEventListener('input', updateManualWageSplit);
+  // ricalcola se cambia club A o B
+  const clubASelect = modalEl.querySelector('select[name="clubA"]');
+  const clubBSelect2 = modalEl.querySelector('select[name="clubB"]');
+  if(clubASelect) clubASelect.addEventListener('change', ()=> { updateManualWageSplit(); });
+  if(clubBSelect2) clubBSelect2.addEventListener('change', ()=> { updateManualWageSplit(); });
+  // aggiornare anche quando si rimuove chip
+  const origRemoveListener = chipsWrap.addEventListener;
+  // già facciamo update in renderChips -> possiamo aggiungere la chiamata lì
+
+  function buildCandidates(){
+      const t = typeSelect.value;
+      const clubA = modalEl.querySelector('select[name="clubA"]').value;
+      const clubB = modalEl.querySelector('select[name="clubB"]').value;
+      const clubAObj = (data.clubs||[]).find(c=> c.id === clubA);
+      const clubBObj = (data.clubs||[]).find(c=> c.id === clubB);
+      const rosterA = (clubAObj && Array.isArray(clubAObj.roster)) ? clubAObj.roster.map(r=> r.playerId) : [];
+      const rosterB = (clubBObj && Array.isArray(clubBObj.roster)) ? clubBObj.roster.map(r=> r.playerId) : [];
+      let candidateIds = [];
+      if(t === 'scambio' || t === 'scambio_conguaglio'){
+        candidateIds = Array.from(new Set([].concat(rosterA, rosterB)));
+      } else {
+        candidateIds = rosterA.slice();
+      }
+      const candidates = candidateIds.map(id => (data.players||[]).find(p=> p.id === id)).filter(Boolean);
+      return candidates;
+    }
+  function showSuggestions(filter=''){
+      const candidates = buildCandidates();
+      const q = String(filter||'').trim().toLowerCase();
+      // Escludi giocatori già selezionati
+      let filtered = candidates.filter(p => !selectedIds.includes(p.id));
+      if(q) filtered = filtered.filter(p => (p.name||'').toLowerCase().includes(q) || (p.id||'').toLowerCase().includes(q));
+      suggestionsWrap.innerHTML = '';
+      if(filtered.length === 0){ suggestionsWrap.style.display = 'none'; return; }
+      filtered.forEach(p=>{
+        const el = document.createElement('div');
+        el.style = 'padding:8px;border-bottom:1px solid #f0f0f0;cursor:pointer';
+        el.textContent = p.name || p.id;
+        el.addEventListener('mousedown', e=> e.preventDefault()); // evita perdita focus prima del click
+        el.addEventListener('click', (evt)=>{
+          try {
+            evt.preventDefault();
+            evt.stopPropagation();
+          } catch(_) {}
+          console.log('[mercato] suggestion click su', p.id);
+            addChip(p.id);
+            playersInput.value='';
+            suggestionsWrap.style.display='none';
+            try { const pl = (data.players||[]).find(x=> x.id===p.id); if(selectedNameEl) selectedNameEl.textContent = (pl && pl.name) ? pl.name : p.id; } catch(_) {}
+        }, { once:false });
+        suggestionsWrap.appendChild(el);
+      });
+      suggestionsWrap.style.display = 'block';
+    }
+
+  playersInput.addEventListener('focus', ()=> showSuggestions(playersInput.value));
+  playersInput.addEventListener('input', ()=> showSuggestions(playersInput.value));
+  // use mousedown to hide suggestions to avoid interfering with click on suggestion elements
+  function onDoc(e){ try{ console.log('[mercato] document mousedown onDoc, target:', e.target && (e.target.tagName || e.target.className || e.target.id)); }catch(e){} if(!modalEl.contains(e.target)){ suggestionsWrap.style.display='none'; } }
+  document.addEventListener('mousedown', onDoc);
+
+    // --- bonuses wiring ---
+    const bonusesWrap = modalEl.querySelector('.bonuses-wrap');
+    const addBonusBtn = modalEl.querySelector('.btn-add-bonus');
+
+    function createBonusRow(existing){
+      const row = document.createElement('div');
+      row.className = 'bonus-row';
+      row.style = 'display:flex;flex-direction:column;gap:6px;padding:10px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:4px';
+  row.innerHTML = `
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select class="bonus-kind" style="width:140px">
+            <option value="presenze">Presenze</option>
+            <option value="salvezza">Salvezza</option>
+            <option value="promozione">Promozione</option>
+            <option value="vittoria">Vittoria</option>
+            <option value="bonus">Prestazioni</option>
+          </select>
+          <select class="bonus-subkind" style="width:130px;display:none">
+            <option value="tutti">Qualsiasi bonus</option>
+            <option value="gol">Gol</option>
+            <option value="assist">Assist</option>
+            <option value="rete_inviolata">Rete inviolata</option>
+            <option value="rigore_parato">Rigore parato</option>
+          </select>
+          <select class="bonus-mode" style="width:110px">
+            <option value="per">Per evento</option>
+            <option value="alla">Alla n°</option>
+          </select>
+          <input class="bonus-count" type="number" placeholder="n°" style="width:70px;display:none">
+          <select class="bonus-season" style="width:130px;display:none">
+            <option value="">-</option>
+            <option value="fino_scadenza">Fino a scadenza</option>
+            <option value="2021">2021/22</option>
+            <option value="2022">2022/23</option>
+            <option value="2023">2023/24</option>
+            <option value="2024">2024/25</option>
+            <option value="2025">2025/26</option>
+            <option value="2026">2026/27</option>
+            <option value="2027">2027/28</option>
+            <option value="2028">2028/29</option>
+            <option value="2029">2029/30</option>
+          </select>
+          <input class="bonus-amount" type="number" placeholder="Importo" style="width:90px">
+          <button type="button" class="btn-remove-bonus" style="border:0;background:transparent;cursor:pointer;font-size:16px;">✖</button>
+        </div>
+        <div class="bonus-players-section" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px dashed #d1d5db;margin-top:2px;">
+          <span style="font-size:12px;color:#555;font-weight:500;">Giocatori:</span>
+          <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="checkbox" class="bonus-all-players" checked> <span>Tutti</span>
+          </label>
+          <div class="bonus-players-list" style="display:none;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+      `;
+
+      // Funzione per aggiornare la lista giocatori disponibili
+      function updatePlayersList(){
+        const allCheck = row.querySelector('.bonus-all-players');
+        const listWrap = row.querySelector('.bonus-players-list');
+        // Prendi i giocatori selezionati nell'operazione
+        const playerIds = selectedIds || [];
+        if(playerIds.length <= 1){
+          // Se c'è solo un giocatore, nascondi la sezione
+          row.querySelector('.bonus-players-section').style.display = 'none';
+          return;
+        }
+        row.querySelector('.bonus-players-section').style.display = 'flex';
+        
+        // Se "Tutti" è selezionato, nascondi lista individuale
+        if(allCheck.checked){
+          listWrap.style.display = 'none';
+        } else {
+          listWrap.style.display = 'flex';
+          // Costruisci checkbox per ogni giocatore
+          const existingPlayerIds = existing && Array.isArray(existing.playerIds) ? existing.playerIds : [];
+          listWrap.innerHTML = playerIds.map(pid => {
+            const pl = (data.players||[]).find(p => p.id === pid);
+            const name = pl ? (pl.name || pid) : pid;
+            const checked = existingPlayerIds.length === 0 || existingPlayerIds.includes(pid) ? 'checked' : '';
+            return `<label style="font-size:12px;display:flex;align-items:center;gap:3px;cursor:pointer;background:#fff;padding:3px 8px;border-radius:12px;border:1px solid #d1d5db;">
+              <input type="checkbox" class="bonus-player-check" value="${pid}" ${checked}> 
+              <span style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</span>
+            </label>`;
+          }).join('');
+        }
+      }
+
+      // Toggle "Tutti" checkbox
+      row.querySelector('.bonus-all-players').addEventListener('change', (e) => {
+        updatePlayersList();
+      });
+
+      // Imposta stato iniziale se existing ha playerIds specifici
+      if(existing && Array.isArray(existing.playerIds) && existing.playerIds.length > 0){
+        // Se ha giocatori specifici, deseleziona "Tutti"
+        const allCheck = row.querySelector('.bonus-all-players');
+        allCheck.checked = false;
+      }
+
+      function refreshRow(){
+        const kind = row.querySelector('.bonus-kind').value;
+        const sub = row.querySelector('.bonus-subkind');
+        const mode = row.querySelector('.bonus-mode').value;
+        const cnt = row.querySelector('.bonus-count');
+        const season = row.querySelector('.bonus-season');
+        // Show season 'entro' for all types per requirement
+        season.style.display = '';
+        if(kind === 'salvezza' || kind === 'promozione' || kind === 'vittoria'){
+          sub.style.display = 'none'; cnt.style.display = 'none';
+          row.querySelector('.bonus-mode').style.display = 'none';
+        } else if(kind === 'presenze'){
+          sub.style.display = 'none'; row.querySelector('.bonus-mode').style.display = '';
+          if(row.querySelector('.bonus-mode').value === 'alla'){ cnt.style.display = ''; } else { cnt.style.display = 'none'; }
+        } else { // generic bonus
+          sub.style.display = '';
+          row.querySelector('.bonus-mode').style.display = '';
+          if(row.querySelector('.bonus-mode').value === 'alla'){ cnt.style.display = ''; } else { cnt.style.display = 'none'; }
+        }
+      }
+
+      row.querySelector('.bonus-kind').addEventListener('change', refreshRow);
+      row.querySelector('.bonus-mode').addEventListener('change', refreshRow);
+      row.querySelector('.btn-remove-bonus').addEventListener('click', ()=>{ row.remove(); });      if(existing){
+        const k = existing.kind || (existing.type || existing.name) || existing.key || 'bonus';
+        row.querySelector('.bonus-kind').value = k || 'bonus';
+  if(existing.season) row.querySelector('.bonus-season').value = existing.season;
+        if(existing.count) row.querySelector('.bonus-count').value = existing.count;
+        if(existing.amount) row.querySelector('.bonus-amount').value = existing.amount;
+        if(existing.subkind) row.querySelector('.bonus-subkind').value = existing.subkind;
+        if(existing.mode) row.querySelector('.bonus-mode').value = existing.mode;
+      }
+      refreshRow();
+      updatePlayersList();
+      bonusesWrap.appendChild(row);
+      
+      // Salva riferimento alla funzione updatePlayersList per chiamarla quando cambiano i giocatori
+      row._updatePlayersList = updatePlayersList;
+      
+      return row;
+    }
+
+    // Aggiorna la lista giocatori in tutti i bonus quando cambiano i giocatori selezionati
+    function refreshAllBonusPlayerLists(){
+      bonusesWrap.querySelectorAll('.bonus-row').forEach(row => {
+        if(row._updatePlayersList) row._updatePlayersList();
+      });
+    }
+
+    addBonusBtn.addEventListener('click', ()=> createBonusRow());
+
+    // prefill when editing
+    if(existing){
+      try{
+        typeSelect.value = existing.type || typeSelect.value;
+        refreshClubBVisibility();
+        modalEl.querySelector('select[name="clubA"]').value = existing.clubA || '';
+        modalEl.querySelector('select[name="clubB"]').value = existing.clubB || '';
+        // Date prefill
+        if(dateInput && existing.date){
+          const d = new Date(existing.date);
+          if(!isNaN(d.getTime())){
+            const pad=n=> String(n).padStart(2,'0');
+            dateInput.value = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+          }
+        }
+        modalEl.querySelector('input[name="price"]').value = existing.price || '';
+  if(existing.deferredPrice){
+    const dp = existing.deferredPrice;
+    const dpAmt = modalEl.querySelector('input[name="deferredPriceAmount"]');
+    const dpDate = modalEl.querySelector('input[name="deferredPriceDate"]');
+    if(dpAmt) dpAmt.value = dp.amount || '';
+    if(dpDate) dpDate.value = (dp.date||'').slice(0,10);
+  }
+  if(existing.wageClubA!=null && wageClubAInput) wageClubAInput.value = existing.wageClubA;
+  if(existing.wageClubB!=null && wageClubBInput) wageClubBInput.value = existing.wageClubB;
+  if(existing.loanEndSeason && loanExpirySelect){ loanExpirySelect.value = existing.loanEndSeason; }
+  if(existing.redeemPrice && redeemPriceInput){ redeemPriceInput.value = existing.redeemPrice; }
+        if(Array.isArray(existing.players)) existing.players.forEach(px=>{ if(px && px.playerId) addChip(px.playerId); });
+        const b = existing.bonuses;
+        if(Array.isArray(b)) b.forEach(it=> createBonusRow(it));
+        else if(b && typeof b==='object') Object.entries(b).forEach(([k,v])=>{ const obj = { ...v, kind:k }; createBonusRow(obj); });
+  try { updateSelectedName && updateSelectedName(); } catch(_) {}
+        // mostra campi ripartizione solo se operazione prestito esistente
+        if(['prestito','prestito_diritto','prestito_obbligo'].includes(existing.type||'')){
+          if(wageSplitField) wageSplitField.style.display='block';
+          updateManualWageSplit();
+        } else if(wageSplitField) wageSplitField.style.display='none';
+        // Rinnovo anni e quote mode
+        if(existing.type==='rinnovo' && existing.rinnovo){
+          if(existing.rinnovo.years && rinnovoYearsSel){ rinnovoYearsSel.value = existing.rinnovo.years; }
+          if(existing.rinnovo.quoteMode){
+            const modeRadio = modalEl.querySelector(`input[name="rinnovoQuoteMode"][value="${existing.rinnovo.quoteMode}"]`);
+            if(modeRadio) modeRadio.checked = true;
+            if(existing.rinnovo.quoteMode === 'custom' && existing.rinnovo.customQuote != null){
+              if(rinnovoCustomQuoteInput){ 
+                rinnovoCustomQuoteInput.value = existing.rinnovo.customQuote; 
+                rinnovoCustomQuoteInput.disabled = false;
+              }
+            }
+          }
+          if(typeof handleRinnovoType === 'function') handleRinnovoType();
+        }
+        // Trasferimento originalità prefill
+        if(existing.type==='trasferimento_originalita' && Array.isArray(existing.players) && existing.players[0]){
+          const px = existing.players[0];
+          if(px.contractDecisionA && px.contractDecisionA.mode){
+            const selA = modalEl.querySelector('select[name="origClubAQuote"]');
+            if(selA) selA.value = px.contractDecisionA.mode;
+          }
+          if(px.contractDecisionB){
+            const selB = modalEl.querySelector('select[name="origClubBContract"]');
+            if(selB) selB.value = px.contractDecisionB.mode || 'keep';
+            if(px.contractDecisionB.mode === 'new' && px.contractDecisionB.years){
+              const selYears = modalEl.querySelector('select[name="origClubBYears"]');
+              if(selYears) selYears.value = px.contractDecisionB.years;
+              const yearsDiv = modalEl.querySelector('.orig-new-contract-years');
+              if(yearsDiv) yearsDiv.style.display = 'block';
+            }
+          }
+        }
+      }catch(e){ console.warn('prefill op modal failed', e); }
+    }
+    else {
+      // nuova operazione: sempre nascosto finché non selezioni un tipo prestito
+  if(wageSplitField) wageSplitField.style.display='none';
+    }
+
+  // inizializza stato visibilità split (dopo eventuale prefill)
+  try { updateManualWageSplit(); } catch(_) {}
+
+    const payload = await whenClosed;
+    console.log('[mercato] whenClosed payload:', payload);
+    if(!payload) return;
+    if(payload.action !== 'save') return;
+    const formData = payload.formData;
+    if(!formData) return;
+    
+    // Debug: stampa tutti i campi del form
+    console.log('[mercato] formData entries:');
+    for(const [key, value] of formData.entries()) {
+      console.log(`  ${key}: ${value}`);
+    }
+
+    // build op (usa la data scelta se presente)
+    const chosenDateRaw = formData.get('opDate');
+    const op = {
+      id: isEdit ? (existing.id || generateId('op')) : generateId('op'),
+      date: chosenDateRaw ? (chosenDateRaw+'T12:00:00') : new Date().toISOString(),
+      type: formData.get('type'),
+      clubA: formData.get('clubA'),
+      clubB: formData.get('clubB') || null,
+      players: [],
+      price: (formData.get('price') ? Number(formData.get('price')) : 0),
+      // wageSplit sarà derivato dalle quote manuali se prestito
+    };
+  const aShare = formData.get('wageClubA');
+  const bShare = formData.get('wageClubB');
+  const baseTotal = sumSelectedBaseWages();
+  if(['prestito','prestito_diritto','prestito_obbligo'].includes(op.type)){
+    if(aShare && bShare){
+      op.wageClubA = Number(aShare);
+      op.wageClubB = Number(bShare);
+      if(baseTotal>0){ op.wageSplit = Math.round((op.wageClubB / baseTotal) * 10000)/100; }
+    }
+  }
+  const loanEndSeason = formData.get('loanEndSeason');
+  if(loanEndSeason) op.loanEndSeason = Number(loanEndSeason);
+  const redeemPriceVal = formData.get('redeemPrice');
+  if(redeemPriceVal) op.redeemPrice = Number(redeemPriceVal);
+  const defAmt = formData.get('deferredPriceAmount');
+  const defDate = formData.get('deferredPriceDate');
+  if(defAmt && defDate && ['trasferimento','scambio','scambio_conguaglio'].includes(op.type)){
+    const amtNum = Number(defAmt);
+    if(!isNaN(amtNum) && amtNum>0){
+      op.deferredPrice = { amount: amtNum, date: defDate };
+    }
+  }
+
+  // giocatori selezionati (array semplice)
+  const rawPlayers = (formData.get('players')||'').split(',').map(s=> s.trim()).filter(Boolean);
+  console.log('[mercato] rawPlayers from formData:', rawPlayers);
+  const ctrMap = (typeof collectContractDecisions==='function') ? collectContractDecisions() : {};
+  console.log('[mercato] ctrMap:', ctrMap);
+  op.players = rawPlayers.map(id => { const pl = (data.players||[]).find(p=> p.id===id); const base = { playerId:id, playerName: pl? pl.name : id }; if(ctrMap[id]) base.contractDecision = ctrMap[id]; return base; });
+  console.log('[mercato] op.players built:', op.players);
+  // fallback: se vuoto ma esistono chip nel DOM, recupera
+  if(!op.players.length){
+    try {
+      const domIds = Array.from(chipsWrap.querySelectorAll('[data-player-id]')).map(el=> el.getAttribute('data-player-id')).filter(Boolean);
+      if(domIds.length){
+    op.players = domIds.map(id => { const pl = (data.players||[]).find(p=> p.id===id); const base = { playerId:id, playerName: pl? pl.name : id }; if(ctrMap[id]) base.contractDecision = ctrMap[id]; return base; });
+        console.log('[mercato] fallback DOM chips ->', op.players);
+      }
+    } catch(e) { console.warn('fallback chips failed', e); }
+  }
+
+  // Validazioni base
+  if(!op.type) return uiAlert('Tipo mancante');
+  if(!op.clubA) return uiAlert('Club A mancante');
+  if(['trasferimento','prestito','prestito_diritto','prestito_obbligo','scambio','scambio_conguaglio','trasferimento_originalita'].includes(op.type) && !op.clubB){ return uiAlert('Club B richiesto'); }
+  if(['trasferimento','scambio','scambio_conguaglio','trasferimento_originalita'].includes(op.type) && !op.players.length){ return uiAlert('Seleziona almeno un giocatore'); }  if(op.type==='rinnovo'){
+    if(op.players.length!==1) return uiAlert('Seleziona un solo giocatore per rinnovo');
+    const yearsSel = formData.get('rinnovoYears');
+    const rinnovoYears = Number(yearsSel)||1;
+    if(rinnovoYears<1||rinnovoYears>4) return uiAlert('Durata rinnovo 1-4');
+    const quoteMode = formData.get('rinnovoQuoteMode') || 'current';
+    op.rinnovo = { years: rinnovoYears, quoteMode };
+    if(quoteMode === 'custom'){
+      const customQuote = Number(formData.get('rinnovoCustomQuote'))||0;
+      if(customQuote <= 0) return uiAlert('Specifica una quota manuale valida');
+      op.rinnovo.customQuote = customQuote;
+    }
+  }
+  // Trasferimento originalità: raccolta decisioni contrattuali per Club A e Club B
+  if(op.type==='trasferimento_originalita'){
+    if(op.players.length!==1) return uiAlert('Seleziona un solo giocatore per trasferimento originalità');
+    const clubAQuote = formData.get('origClubAQuote') || 'initial';
+    const clubBContract = formData.get('origClubBContract') || 'keep';
+    const clubBYears = Number(formData.get('origClubBYears')) || 1;
+    // Aggiungi le decisioni contrattuali al primo giocatore
+    if(op.players[0]){
+      op.players[0].contractDecisionA = { mode: clubAQuote };
+      op.players[0].contractDecisionB = { mode: clubBContract, years: clubBYears };
+    }
+  }    // collect bonuses
+    const bonusRows = modalEl.querySelectorAll('.bonus-row');
+    const bonusesArr = [];
+    bonusRows.forEach(br => {
+      const kind = br.querySelector('.bonus-kind')?.value;
+      if(!kind) return;
+      
+      // Raccogli playerIds selezionati per questo bonus
+      const allPlayersCheck = br.querySelector('.bonus-all-players');
+      let bonusPlayerIds = null; // null = tutti i giocatori
+      if(allPlayersCheck && !allPlayersCheck.checked){
+        const checks = br.querySelectorAll('.bonus-player-check:checked');
+        bonusPlayerIds = Array.from(checks).map(c => c.value).filter(Boolean);
+        if(bonusPlayerIds.length === 0) bonusPlayerIds = null; // se nessuno selezionato, considera tutti
+      }
+      
+      if(kind === 'salvezza' || kind === 'promozione' || kind === 'vittoria'){
+  const season = br.querySelector('.bonus-season')?.value || '';
+        const amount = Number(br.querySelector('.bonus-amount')?.value || 0);
+        const bonusObj = { kind, season: season ? Number(season) : undefined, amount };
+        if(bonusPlayerIds) bonusObj.playerIds = bonusPlayerIds;
+        bonusesArr.push(bonusObj);
+      } else if(kind === 'presenze'){
+        const mode = br.querySelector('.bonus-mode')?.value || 'per';
+        const count = Number(br.querySelector('.bonus-count')?.value || 0) || undefined;
+        const amount = Number(br.querySelector('.bonus-amount')?.value || 0);
+  const seasonRaw = br.querySelector('.bonus-season')?.value || '';
+  const seasonVal = seasonRaw === 'fino_scadenza' ? 'fino_scadenza' : (seasonRaw ? Number(seasonRaw) : undefined);
+  const bonusObj = { kind, mode, count, amount, season: seasonVal };
+        if(bonusPlayerIds) bonusObj.playerIds = bonusPlayerIds;
+        bonusesArr.push(bonusObj);
+      } else {
+        const sub = br.querySelector('.bonus-subkind')?.value || 'tutti';
+        const mode = br.querySelector('.bonus-mode')?.value || 'per';
+        const count = Number(br.querySelector('.bonus-count')?.value || 0) || undefined;
+        const amount = Number(br.querySelector('.bonus-amount')?.value || 0);
+  const seasonRaw = br.querySelector('.bonus-season')?.value || '';
+  const seasonVal = seasonRaw === 'fino_scadenza' ? 'fino_scadenza' : (seasonRaw ? Number(seasonRaw) : undefined);
+  const bonusObj = { kind:'bonus', subkind: sub, mode, count, amount, season: seasonVal };
+        if(bonusPlayerIds) bonusObj.playerIds = bonusPlayerIds;
+        bonusesArr.push(bonusObj);
+      }
+    });
+  if(bonusesArr.length) op.bonuses = bonusesArr;
+
+    // persist/apply. If editing, attempt to reverse original before applying new op
+    data.marketOperations = data.marketOperations || [];
+    try{
+      if(isEdit){
+        try{ reverseMarketOperation(data, existing.id); }catch(err){ uiAlert('Impossibile rimuovere operazione originale: ' + (err && err.message?err.message:String(err))); return; }
+        // remove original op from list if still present
+        data.marketOperations = (data.marketOperations||[]).filter(o=> o.id !== existing.id);
+      }
+      console.log('[mercato] persisting op ->', JSON.stringify(op, null, 2));
+      data.marketOperations.push(op);
+      console.log('[mercato] marketOperations length ->', (data.marketOperations||[]).length);
+      try{
+        applyMarketOperation(data, op);
+        console.log('[mercato] applyMarketOperation SUCCESS');
+      }catch(err){ 
+        console.error('[mercato] applyMarketOperation threw', err && err.stack ? err.stack : err); 
+        // RIMUOVI l'operazione se fallisce
+        data.marketOperations = (data.marketOperations||[]).filter(o=> o.id !== op.id);
+        uiAlert('Errore durante l\'applicazione dell\'operazione: ' + (err && err.message ? err.message : String(err))); 
+        return; // ESCI senza salvare
+      }
+      try{ rebuildCanonicalMap(data); }catch(e){ console.error('[mercato] rebuildCanonicalMap failed', e); }
+      try{ migratePlayerEvents(data); }catch(e){ console.error('[mercato] migratePlayerEvents failed', e); }
+      // ensure data persisted to storage
+      try{ await saveData(data); console.log('[mercato] data saved'); }catch(e){ console.warn('[mercato] saveData failed', e); }
+  renderTable();
+  setTimeout(()=> attachRowHandlers(), 30);
+      uiAlert('Operazione salvata e applicata con successo.');
+  // NON dispatchare bbslDataUpdated qui perché causa un reload della pagina prima che i dati siano persistiti
+  // try{ window.dispatchEvent(new Event('bbslDataUpdated')); }catch(_){ }
+      // cleanup durable selKey used for this modal
+      try{ const k = modalEl && modalEl.dataset && modalEl.dataset.selKey ? modalEl.dataset.selKey : null; if(k) localStorage.removeItem(k); }catch(e){}
+    }catch(err){ console.error('Errore applicazione operazione mercato', err); uiAlert('Errore durante l\'applicazione dell\'operazione: ' + (err && err.message ? err.message : String(err))); }
+  }
+
+  addBtn.addEventListener('click', ()=> openOpModal(null));
+
+  // apply operation handled by shared module `applyMarketOperation`
+
+  renderTable();
+})();
+</script>
+</body>
+</html>

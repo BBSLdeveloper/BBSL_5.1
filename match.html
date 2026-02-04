@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<title>Partita - BBSL</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="src/styles.css" />
+<style>
+body { background:var(--color-app-bg,#f5f7fa); }
+
+.field-and-bench { --pitch-width:372px; --bench-width:200px; }
+.bench-stack { display:flex; flex-direction:column; gap:10px; width:var(--bench-width,200px); flex:0 0 var(--bench-width,200px); }
+.tribuna-table { opacity:0.48; }
+.match-color-band { width:100%; border-radius:28px; margin:0 0 18px; position:relative; overflow:visible; box-shadow:0 10px 26px -10px rgba(0,0,0,.45); color:#fff; display:block; min-height:300px; }
+.band-inner { position:static; z-index:2; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; width:100%; padding:28px 160px 30px; gap:8px; }
+.team-side.home-team { justify-self:end; align-items:flex-start; padding-left:28px; max-width:300px; min-width:140px; }
+.team-side.away-team { justify-self:start; align-items:flex-end; padding-right:28px; max-width:300px; min-width:140px; }
+/* Top-right compact info box (date / stadium / city) */
+.match-top-info { position:absolute; top:12px; left:12px; z-index:5; display:flex; flex-direction:column; gap:6px; align-items:flex-start; background:rgba(0,0,0,0.18); padding:8px 10px; border-radius:10px; box-shadow:0 6px 18px -8px rgba(0,0,0,.5); }
+/* helper class reserved for dynamic hiding; intentionally empty to be controlled via JS */
+/* Temporary helper: hide core header elements for step-by-step repositioning */
+.match-color-band.hide-core .team-side .team-logo-big,
+.match-color-band.hide-core .match-team-name,
+.match-color-band.hide-core .center-core { display:none !important; }
+.match-color-band.hide-core.show-comp .center-core { display:flex !important; left:50% !important; top:50.8% !important; transform:translate(-50%,-52%) !important; pointer-events:none; max-height:90%; z-index:6; }
+.match-color-band.hide-core.show-comp .center-core .comp-logo-badge { display:flex !important; width:80px !important; height:80px !important; border-radius:18px; box-shadow:0 8px 18px rgba(0,0,0,0.35); }
+.match-color-band.hide-core.show-comp .center-core .goals-line { display:flex !important; font-size:78px !important; line-height:1 !important; margin-top:6px !important; }
+.match-color-band.hide-core.show-comp .center-core .goals-line span { min-width:56px; }
+.match-color-band.hide-core.show-comp .center-core .points-line { display:flex !important; font-size:13px !important; margin-top:6px !important; opacity:0.95; }
+/* Hide large lateral logos and team names inside the match color band (keep small center logos) */
+.match-color-band .team-side .team-logo-big,
+.match-color-band .team-side .match-team-name { display:none !important; }
+.match-top-info .info-item { display:flex; align-items:center; gap:8px; color:#fff; font-size:12px; font-weight:700; letter-spacing:.4px; }
+.team-side { display:flex; flex-direction:column; align-items:center; gap:10px; }
+.team-side .team-logo-big { width:94px; height:94px; }
+.match-team-name { font-size:19px; font-weight:700; letter-spacing:.4px; text-align:center; max-width:180px; line-height:1.2; text-shadow:0 2px 6px rgba(0,0,0,.45); font-family: Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+/* Module badge (mostra solo nella fascia bianca sotto, non più nel band) */
+.module-badge { font-size:11px; font-weight:700; background:#ffffff25; padding:4px 10px 5px; border-radius:14px; letter-spacing:.5px; position:relative; display:inline-flex; align-items:center; gap:6px; line-height:1; }
+.module-badge::before { content:""; width:8px; height:8px; background:linear-gradient(135deg,#fff8,#fff2); border:1px solid #ffffffaa; border-radius:50%; box-shadow:0 0 0 2px rgba(255,255,255,.25); }
+.home-team, .away-team { transform:none; transition:none; }
+@media (max-width:880px){ .home-team, .away-team { transform:none; } }
+@media (max-width:640px){ .home-team, .away-team { transform:none; } }
+.points-pill { font-size:12px; font-weight:600; background:rgba(0,0,0,.40); padding:4px 12px 5px; border-radius:18px; letter-spacing:.6px; box-shadow:0 2px 6px -2px rgba(0,0,0,.45); }
+.center-core {
+  position:absolute;
+  left:50%;
+  top:53.6%; /* nudged further down to avoid top clipping of comp badge */
+  transform:translate(-50%,-50%);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8px;
+  pointer-events:auto;
+  z-index:5;
+  width:460px; /* slightly wider to give more room for logos */
+  max-width:86%;
+  text-align:center;
+  overflow:visible; /* allow comp-badge to sit outside without being clipped */
+}
+.center-core .comp-logo-badge { width:64px; height:64px; border-radius:16px; }
+.center-core .comp-logo-badge { width:84px; height:84px; border-radius:18px; margin-bottom:0; box-shadow:0 10px 24px -8px rgba(0,0,0,.45); overflow:visible; }
+.center-core .comp-logo-badge img { width:100%; height:100%; object-fit:contain; display:block; }
+.center-core .goals-line { font-size:62px; line-height:1; transform:translateY(-14px); }
+.center-core .points-line { font-size:14px; margin-top:-70px; }
+.center-core::before { content:""; position:absolute; left:50%; top:-40px; bottom:-40px; width:2px; background:rgba(255,255,255,.18); transform:translateX(-50%); border-radius:2px; }
+
+/* Small badge shown next to stadium name when home club owns its stadium */
+.stadium-bonus { display:inline-block; margin-left:8px; background:rgba(255,255,255,0.12); color:#fff; padding:2px 6px; border-radius:8px; font-size:11px; font-weight:700; vertical-align:middle; }
+
+/* Competition badge caption */
+.comp-caption { font-size:12px; color:rgba(255,255,255,0.95); margin-top:0; font-weight:600; opacity:0.95; }
+.comp-badge-wrap { display:flex; flex-direction:column; align-items:center; gap:0; }
+.center-core .comp-logo-badge { transform:translateY(-10px); }
+
+.center-score-row {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:18px;
+  margin-top:-28px; /* nudged further upward by additional 16px */
+}
+.center-team {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  width:200px;
+}
+.home-inline { transform: translateX(-12px); }
+.away-inline { transform: translateX(12px); }
+.team-logo-small {
+  width:180px;
+  height:180px;
+  border-radius:0; /* no rounded frame */
+  overflow:visible; /* let the image sit on the band */
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:none; /* remove translucent box */
+  transform:translateY(-52px); /* lift logos further by additional 16px */
+}
+.team-logo-small img { width:100%; height:100%; object-fit:contain; display:block; }
+.team-name-small { font-size:22px; margin-top:10px; color:rgba(255,255,255,0.95); text-align:center; line-height:1.05; font-family: Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-weight:600; letter-spacing:0.2px; display:none !important; }
+.center-core .goals-line { margin:0 6px; }
+
+@media (max-width:880px) {
+  .center-team { width:140px; }
+  .team-logo-small { width:120px; height:120px; }
+  .team-name-small { font-size:16px; margin-top:8px; }
+}
+
+@media (max-width:480px) {
+  /* keep small adjustments on very narrow screens */
+  .center-core .comp-logo-badge { margin-bottom:6px; }
+  .center-core .points-line { margin-top:6px; }
+}
+
+@media (max-width:640px) {
+  .center-team { width:110px; }
+  .team-logo-small { width:96px; height:96px; }
+  .team-name-small { font-size:14px; margin-top:6px; }
+}
+
+/* Responsive adjustments to avoid center overlap */
+@media (max-width:1200px){
+  .band-inner { padding-left:120px; padding-right:120px; }
+  .center-core { width:200px; }
+  .center-core .goals-line{ font-size:44px; }
+}
+@media (max-width:880px){
+  .band-inner { grid-template-columns:1fr 1fr; padding-left:80px; padding-right:80px; }
+  .center-core { position:relative; left:auto; top:auto; transform:none; width:160px; margin:0 auto 6px; }
+  .center-core .goals-line{ font-size:40px; }
+  .team-side.home-team, .team-side.away-team { max-width:220px; }
+}
+@media (max-width:640px){
+  .band-inner { grid-template-columns:1fr 1fr; padding-left:24px; padding-right:24px; gap:12px; }
+  .center-core { width:140px; }
+  .center-core .goals-line{ font-size:34px; }
+  .team-side .team-logo-big { width:72px; height:72px; }
+  .match-team-name { font-size:16px; }
+}
+@media (max-width:880px){ .band-inner { padding:16px 32px 46px; gap:24px; } .center-core .goals-line { font-size:56px; } }
+@media (max-width:640px){ .band-inner { grid-template-columns:1fr 1fr; gap:18px; padding:14px 20px 70px; }
+  .team-side .team-logo-big { width:80px; height:80px; }
+  .match-team-name { font-size:16px; }
+  .center-core { top:50%; }
+  .center-core .goals-line { font-size:54px; }
+  .center-core::before { display:none; }
+}
+.team-logo-big { width:90px; height:90px; border-radius:26px; background:rgba(255,255,255,0.18); border:2px solid rgba(255,255,255,0.5); display:flex; align-items:center; justify-content:center; overflow:hidden; box-shadow:0 6px 18px -6px rgba(0,0,0,.5); backdrop-filter:blur(5px); }
+.team-logo-big img { width:100%; height:100%; object-fit:cover; }
+.team-logo-fallback { width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-size:40px; font-weight:800; color:#fff; letter-spacing:1px; }
+.match-center-stack { display:flex; flex-direction:column; align-items:center; gap:6px; min-width:180px; }
+.comp-logo-badge { width:72px; height:72px; border-radius:22px; background:rgba(255,255,255,0.2); border:2px solid rgba(255,255,255,0.5); display:flex; align-items:center; justify-content:center; overflow:hidden; backdrop-filter:blur(5px); box-shadow:0 6px 18px -6px rgba(0,0,0,.5); }
+.comp-logo-badge img { width:100%; height:100%; object-fit:contain; }
+.comp-logo-fallback { font-size:30px; font-weight:700; color:#fff; letter-spacing:1px; }
+.goals-line { font-size:58px; font-weight:800; letter-spacing:2px; line-height:1; text-shadow:0 5px 14px rgba(0,0,0,0.45); display:flex; align-items:center; justify-content:center; gap:32px; min-width:160px; }
+.goals-line span { display:inline-block; min-width:46px; text-align:center; }
+.points-line { font-size:14px; font-weight:600; letter-spacing:.6px; display:flex; align-items:center; justify-content:center; gap:30px; min-width:150px; opacity:.9; }
+.points-line span { display:inline-block; min-width:46px; text-align:center; background:rgba(0,0,0,.35); padding:4px 6px 5px; border-radius:12px; font-size:12px; font-weight:600; }
+.meta-small-line { font-size:11px; font-weight:600; letter-spacing:.5px; opacity:.88; text-align:center; display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+@media (max-width:720px){ .match-header-flex { gap:18px; } .team-logo-big { width:74px; height:74px; } .match-team-name { font-size:17px; } .goals-line { font-size:46px; } .comp-logo-badge { width:60px; height:60px; } }
+.match-meta-line { font-size:12px; font-weight:600; letter-spacing:.5px; opacity:.9; display:flex; flex-wrap:wrap; gap:12px; }
+.score-box { display:flex; align-items:center; gap:14px; font-size:18px; font-weight:700; }
+.score-box .goals { font-size:44px; line-height:1; }
+.score-box .points { font-size:14px; font-weight:600; background:#ffffff22; padding:4px 10px; border-radius:16px; }
+.club-tag { display:flex; align-items:center; gap:8px; font-weight:700; font-size:14px; }
+.club-tag img { width:44px; height:44px; border-radius:14px; object-fit:cover; border:2px solid #ffffff66; background:#fff; }
+.field-and-bench { display:block; }
+.lineups-row { display:flex; align-items:flex-start; justify-content:center; gap:22px; flex-wrap:nowrap; overflow-x:visible; padding:4px 4px 8px; }
+.lineups-row > .pitch-wrap { flex:0 0 var(--pitch-width,340px); }
+@media (max-width:1100px){ .lineups-row { flex-wrap:wrap; } }
+.bench-mini { width:var(--bench-width,188px); flex:0 0 var(--bench-width,188px); border-collapse:collapse; background:var(--color-surface-alt,#f1f5f9); border:1px solid var(--color-border-soft,#d0d7e2); border-radius:14px; font-size:10px; box-shadow:0 4px 10px -4px rgba(0,0,0,.25); }
+.bench-mini caption { font-size:10px; font-weight:700; letter-spacing:.5px; padding:6px 6px 4px; text-align:center; }
+.bench-mini th, .bench-mini td { padding:2px 4px; border-bottom:1px solid var(--color-border-soft,#d0d7e2); text-align:left; font-size:10px; }
+.bench-mini th { background:var(--color-surface,#fff); font-weight:700; letter-spacing:.5px; }
+.bench-mini tbody tr:last-child td { border-bottom:none; }
+.bench-mini td.roles-cell { white-space:nowrap; }
+.bench-mini .role-badge { width:16px !important; height:16px !important; font-size:8px !important; line-height:16px !important; box-shadow:none; margin-right:2px; }
+.bench-mini td.name-cell { max-width:78px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bench-mini td.fv-cell { text-align:center; font-weight:700; }
+.bench-mini .bench-head-row th { font-size:9px; letter-spacing:.7px; text-transform:uppercase; padding:4px 6px 5px; color:#fff; text-align:center; border-top-left-radius:13px; border-top-right-radius:13px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.25); }
+.bench-mini tr.inactive { opacity:.38; }
+/* No strikethrough needed for inactive bench names */
+.pitch-wrap { background:linear-gradient(180deg,#0d4d1e,#0b3d17); color:#fff; padding:14px 10px 18px; border-radius:20px; position:relative; }
+.pitch-grid { position:relative; width:100%; max-width:480px; aspect-ratio:2/3; margin:0 auto; background:linear-gradient(#14532d,#166534); border:2px solid #065f46; border-radius:8px; padding:8px; box-sizing:border-box; }
+/* Linee campo (markup aggiunto dinamicamente) */
+/* Usa variabili per opacità: modifica qui se vuoi linee più/meno visibili */
+.pitch-grid { --pitch-line-color: rgba(255,255,255,0.18); --pitch-line-strong: rgba(255,255,255,0.28); }
+.pitch-grid .pitch-lines { position:absolute; inset:0; pointer-events:none; z-index:0; }
+.pitch-grid .pitch-lines .half-line { position:absolute; left:0; top:50%; width:100%; height:2px; background:var(--pitch-line-color); transform:translateY(-50%); }
+.pitch-grid .pitch-lines .center-circle { position:absolute; left:50%; top:50%; width:30%; aspect-ratio:1/1; transform:translate(-50%,-50%); border:2px solid var(--pitch-line-color); border-radius:50%; }
+.pitch-grid .pitch-lines .center-spot { position:absolute; left:50%; top:50%; width:6px; height:6px; background:var(--pitch-line-strong); border-radius:50%; transform:translate(-50%,-50%); }
+/* Penalty areas (top=porta home, bottom=porta away) */
+.pitch-grid .pitch-lines .pen-area { position:absolute; left:50%; width:60%; height:16%; transform:translateX(-50%); border:2px solid var(--pitch-line-color); box-sizing:border-box; }
+.pitch-grid .pitch-lines .pen-area.top { top:0; }
+.pitch-grid .pitch-lines .pen-area.bottom { bottom:0; }
+.pitch-grid .pitch-lines .goal-area { position:absolute; left:50%; width:27%; height:5.6%; transform:translateX(-50%); border:2px solid var(--pitch-line-color); box-sizing:border-box; }
+.pitch-grid .pitch-lines .goal-area.top { top:0; }
+.pitch-grid .pitch-lines .goal-area.bottom { bottom:0; }
+.pitch-grid .pitch-lines .pen-spot { position:absolute; left:50%; width:6px; height:6px; background:var(--pitch-line-strong); border-radius:50%; transform:translate(-50%,-50%); }
+/* Distanza punto rigore: ~10.5% della lunghezza dal rispettivo lato */
+.pitch-grid .pitch-lines .pen-spot.top { top:10.5%; }
+.pitch-grid .pitch-lines .pen-spot.bottom { bottom:10.5%; }
+/* Mezzalune (penalty arcs) */
+.pitch-grid .pitch-lines .pen-arc { position:absolute; left:50%; width:27%; aspect-ratio:1/1; transform:translateX(-50%); border:2px solid var(--pitch-line-color); border-radius:50%; box-sizing:border-box; }
+/* Geometria realistica: spot a 10.5%, area a 16%, raggio ≈9.15% => diametro ≈18.3% => porzione fuori area ≈20% del cerchio. */
+.pitch-grid .pitch-lines .pen-arc.top { top:calc(10.5% - 9.15%); clip-path:inset(80% 0 0 0); }
+.pitch-grid .pitch-lines .pen-arc.bottom { bottom:calc(10.5% - 9.15%); clip-path:inset(0 0 80% 0); }
+/* Convertiamo linee in posizionamento assoluto simile a sandbox */
+.pitch-line { display:none; }
+.slot { position:absolute; transform:translate(-50%,-50%); width:auto; background:transparent; border:none; padding:0; font-size:11px; font-weight:600; line-height:1.05; display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center; transition: opacity 180ms ease, filter 180ms ease; }
+.slot .role { display:flex; gap:3px; flex-wrap:nowrap; justify-content:center; }
+.slot .role-badge { width:18px !important; height:18px !important; font-size:8px !important; line-height:18px !important; border-radius:50% !important; box-shadow:0 2px 6px -2px rgba(0,0,0,.6); }
+.slot .name { margin-top:0; font-size:10px; font-weight:700; color:#fff; letter-spacing:.3px; text-shadow:0 2px 4px rgba(0,0,0,.55); max-width:70px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.slot .name.two-line { white-space:normal; overflow:visible; text-overflow:clip; line-height:1.05; }
+.slot .vote-bonus { position:static; order:3; font-size:15px; font-weight:800; background:none; color:#ffffff; padding:0; border:none; line-height:1; text-shadow:0 2px 6px rgba(0,0,0,.6); min-width:auto; }
+.slot.inactive { opacity:.32; filter:grayscale(.45); }
+.slot.inactive .name { opacity:.7; }
+.slot.inactive .role .role-badge { opacity:.5; filter:grayscale(.55) contrast(.85); }
+.edit-btn { position:absolute; bottom:14px; right:18px; z-index:6; background:#ffffff22; border:1px solid #ffffff66; color:#fff; padding:6px 8px; border-radius:10px; font-size:12px; font-weight:700; width:34px; height:28px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+.edit-btn:hover { background:#ffffff33; }
+.module-badge { font-size:11px; font-weight:700; background:#ffffff25; padding:4px 8px; border-radius:12px; letter-spacing:.5px; }
+.modal-grid { display:flex; flex-direction:column; gap:22px; max-height:70vh; overflow:auto; }
+.team-edit-box { border:1px solid var(--color-border-soft); border-radius:14px; padding:12px 14px; background:var(--color-surface-alt); }
+.team-edit-box h4 { margin:0 0 10px; font-size:14px; letter-spacing:.5px; display:flex; align-items:center; gap:10px; }
+.table-lineup { width:100%; border-collapse:collapse; }
+.table-lineup th, .table-lineup td { padding:4px 6px; font-size:11px; }
+.table-lineup th { background:var(--color-surface); position:sticky; top:0; }
+.table-lineup input[type=number] { width:56px; }
+.badge-av { font-size:9px; padding:2px 5px; border-radius:8px; font-weight:700; }
+.badge-av.on { background:#16a34a; color:#fff; }
+.badge-av.off { background:#64748b; color:#fff; }
+.vote-mini { font-size:10px; font-weight:600; }
+.bonus-btn { font-size:10px; padding:2px 6px; background:#111; color:#fff; border:1px solid #000; border-radius:6px; cursor:pointer; }
+.bonus-btn.has { background:#111; color:#fff; }
+.bonus-popup { position:absolute; z-index:9999; background:#fff; border:1px solid var(--color-border-soft); padding:8px 8px 10px; border-radius:10px; width:170px; box-shadow:0 10px 24px -6px rgba(0,0,0,0.32); }
+.bonus-popup h5 { margin:0 0 4px; font-size:10px; text-transform:uppercase; letter-spacing:.5px; }
+.bonus-popup label { display:flex; justify-content:space-between; font-size:10px; padding:1px 0; gap:4px; }
+.bonus-popup input[type=number] { width:38px; padding:2px 3px; font-size:10px; }
+.close-bonus { position:absolute; top:4px; right:6px; font-size:11px; background:none; border:none; cursor:pointer; }
+/* Suggerimenti giocatori */
+.player-input-wrap { position:relative; }
+.player-suggest-box { position:fixed; top:0; left:0; background:#fff; border:1px solid var(--color-border-soft); border-radius:10px; box-shadow:0 8px 22px -6px rgba(0,0,0,.28); z-index:1200; width:250px; max-height:240px; overflow:auto; padding:4px; }
+.player-suggest-item { padding:4px 6px; font-size:11px; border-radius:6px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.player-suggest-item:hover, .player-suggest-item.active { background:var(--color-surface-alt); }
+.player-suggest-item small { opacity:.65; font-size:10px; }
+.player-name-input { width:140px; }
+/* Riduzione badge ruoli nelle tabelle popup per migliore allineamento */
+.table-lineup td.roles-cell { display:flex; gap:4px; flex-wrap:nowrap; align-items:center; /* usa stesso padding default (4px) per allineare le righe */ }
+.table-lineup td.roles-cell .role-badge { width:16px !important; height:16px !important; font-size:7px !important; margin:0 2px 0 0; box-shadow:none; line-height:16px; display:inline-flex; align-items:center; justify-content:center; }
+.table-lineup th, .table-lineup td { vertical-align:middle; }
+/* Fissa larghezza e previene spezzamento / disallineamento R */
+.table-lineup th:nth-child(3), .table-lineup td.roles-cell { width:70px; white-space:nowrap; }
+.table-lineup td.av-cell, .table-lineup th.av-col { text-align:center; width:56px; }
+/* Altezza uniforme righe titolari/bench */
+.table-lineup tbody tr { height:34px; }
+/* Solo colonne dati (dal Giocatore in poi) mostrano la linea, eliminata sotto i ruoli */
+.table-lineup tbody tr td { border-bottom:1px solid var(--color-border-soft); }
+/* Centra i badge nella cella ruolo */
+.table-lineup td.roles-cell { justify-content:center; align-items:center; height:34px; padding:0; border-bottom:1px solid transparent; display:flex; }
+.table-lineup td.roles-cell .role-badge { position:relative; top:3px; }
+.table-lineup input[type=text], .table-lineup input[type=number] { height:26px; box-sizing:border-box; }
+.table-lineup input[type=checkbox]{ accent-color:#111; width:16px; height:16px; cursor:pointer; }
+/* Bonus/Malus icons (used on pitch and bench) */
+.bonus-icons { display:flex; gap:6px; align-items:center; justify-content:center; }
+.slot .vote-row { display:inline-flex; align-items:center; gap:4px; }
+.slot .vote-row .vote-bonus { font-size:15px; font-weight:800; color:#fff; text-shadow:0 2px 6px rgba(0,0,0,.6); }
+.slot .vote-row .bonus-icons { margin-top:0; }
+.bonus-icon { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; position:relative; }
+.bonus-icon svg { width:100%; height:100%; display:block; }
+.bonus-icon .count { position:absolute; right:-6px; bottom:-6px; background:#111; color:#fff; font-size:10px; line-height:12px; border-radius:10px; padding:0 4px; box-shadow:0 2px 6px rgba(0,0,0,.4); }
+</style>
+</head>
+<body>
+<header class="global-top-bar site-nav">
+  <div class="left-group">
+    <button class="back-btn" aria-label="Indietro" title="Indietro">◀</button>
+    <div class="brand"><span class="dot"></span><span>BBSL</span></div>
+  </div>
+  <nav aria-label="Navigazione principale">
+    <a href="home.html">Home</a>
+    <a href="clubs.html">Club</a>
+    <a href="competizioni.html">Competizioni</a>
+    <a href="listone.html">Listone</a>
+    <a href="asta.html">Asta</a>
+  <a href="mercato.html">Mercato</a>
+  <a href="albo.html">Albo d'oro</a>
+  <a href="savegame.html">Savegame</a>
+  </nav>
+</header>
+<main>
+    <div id="matchColorBand" class="match-color-band fade-in" aria-live="polite"></div>
+  <div class="field-and-bench" id="teamsContainer"></div>
+</main>
+<div id="modalRoot"></div>
+<script type="module">
+import { ensureAuth } from './src/js/auth.js';
+import { initData, saveData } from './src/js/storage.js';
+import { generateId, processExpiredLoans } from './src/js/model.js';
+import { openCustomModal, uiAlert, announce, playerLinkHTML } from './src/js/ui.js';
+
+const BONUS_TYPES = [
+ { key:'gol', label:'Gol', delta:3, multi:true },
+ { key:'assist', label:'Assist', delta:1, multi:true },
+ { key:'reteInv', label:'Rete inviolata (POR)', delta:1 },
+ { key:'rigParato', label:'Rigore parato (POR)', delta:3, multi:true },
+ { key:'amm', label:'Ammonizione', delta:-0.5 },
+ { key:'esp', label:'Espulsione', delta:-1 },
+ { key:'golSubito', label:'Gol subito (POR)', delta:-1, multi:true },
+ { key:'autogol', label:'Autogol', delta:-2, multi:true },
+ { key:'rigSbagliato', label:'Rigore sbagliato', delta:-3 }
+];
+// Nota: 'adattaRuolo' è un malus senza icona visibile; viene conteggiato nel fantavoto ma non mostrato nelle tabelle/campo
+BONUS_TYPES.push({ key: 'adattaRuolo', label: 'Adatta ruolo', delta: -1 });
+
+// Moduli multi-ruolo completi (linee -> slot -> ruoli possibili)
+const MODULES = {
+  "4-4-2":   [[['POR']],[['DD'],['DC'],['DC'],['DS']],[['E','W'],['M','C'],['C'],['E']],[['A','PC'],['A','PC']]],
+  "4-1-4-1": [[['POR']],[['DD'],['DC'],['DC'],['DS']],[['C','T']],[['E','W'],['M'],['C'],['W']],[['A','PC']]],
+  "4-4-1-1": [[['POR']],[['DD'],['DC'],['DC'],['DS']],[['E','W'],['M'],['C'],['E','W']],[['T','A']],[['A','PC']]],
+  "4-2-3-1": [[['POR']],[['DD'],['DC'],['DC'],['DS']],[['M'],['M','C']],[['W','T'],['T'],['A']],[['A','PC']]],
+  "3-5-2":   [[['POR']],[['DC'],['DC'],['DC','B']],[['E','W'],['M','C'],['M'],['C'],['E']],[['A','PC'],['A','PC']]],
+  "3-5-1-1": [[['POR']],[['DC'],['DC'],['DC','B']],[['E','W'],['M'],['C'],['M'],['E','W']],[['T','A']],[['A','PC']]],
+  "4-3-3":   [[['POR']],[['DD'],['DC'],['DC'],['DS']],[['M','C'],['M'],['C']],[['W','A'],['A','PC'],['W','A']]],
+  "4-3-1-2": [[['POR']],[['DD'],['DC'],['DC'],['DS']],[['M','C'],['M'],['C']],[['T']],[['A','PC'],['A','PC']]],
+  "3-4-3":   [[['POR']],[['DC'],['DC'],['DC','B']],[['E'],['M','C'],['C'],['E']],[['W','A'],['A','PC'],['W','A']]],
+  "3-4-1-2": [[['POR']],[['DC'],['DC'],['DC','B']],[['E'],['M','C'],['C'],['E']],[['T']],[['A','PC'],['A','PC']]],
+  "3-4-2-1": [[['POR']],[['DC'],['DC'],['DC','B']],[['E','W'],['M'],['M','C'],['E']],[['T'],['T','A']],[['A','PC']]]
+};
+function moduleStructure(mod){ return MODULES[mod] || MODULES['4-4-2']; }
+function flatModuleRoles(mod){ return moduleStructure(mod).flat(); }
+
+(async()=>{
+  let data, match, home, away; // accessibili a tutte le funzioni
+  try {
+    await ensureAuth();
+  data = await initData();
+  processExpiredLoans(data);
+    data.meta = data.meta||{}; data.meta.matches = data.meta.matches||{};
+    const params = new URLSearchParams(location.search);
+    const mid = params.get('mid');
+    if(!mid){ document.body.innerHTML='<p>Match non trovato (mid mancante)</p>'; return; }
+    match = data.meta.matches[mid];
+    if(!match){ document.body.innerHTML='<p>Match inesistente</p>'; return; }
+    home = data.clubs.find(c=> c.id===match.homeClubId);
+    away = data.clubs.find(c=> c.id===match.awayClubId);
+    if(!home||!away){ document.body.innerHTML='<p>Club mancanti</p>'; return; }
+  // Garantisce struttura lineups se assente
+  match.lineups = match.lineups || { home:{}, away:{} };
+  renderHero(match, home, away, data);
+    renderTeams(match, home, away, data);
+    const editBtn = document.getElementById('editMatchBtn');
+    if(editBtn) editBtn.addEventListener('click', ()=> { 
+      try {
+        console.debug('Edit match click');
+        ensureLineupStruct('home'); ensureLineupStruct('away');
+        if(typeof openCustomModal!=='function'){ console.error('openCustomModal mancante'); return; }
+        openEditMatchModal(match);
+      } catch(e){ console.error('Errore apertura modal partita', e); uiAlert('Errore apertura modal: '+e.message); }
+    });
+  } catch(err){
+    console.error('Match page init error', err);
+  const band = document.getElementById('matchColorBand');
+  if(band) band.insertAdjacentHTML('beforeend', `<div style=\"position:absolute;bottom:6px;left:6px;background:#fee2e2;color:#991b1b;padding:6px 8px;font-size:11px;border:1px solid #fca5a5;border-radius:10px;\">Errore caricamento partita: ${err.message}</div>`);
+  }
+
+  function colorizeHero(){} // deprecated placeholder
+  function roleClass(r){ if(r==='POR') return 'role-gk'; if(['B','DC','DD','DS'].includes(r)) return 'role-def'; if(['E','M','C'].includes(r)) return 'role-mid'; if(['W','T'].includes(r)) return 'role-wing'; if(['A','PC'].includes(r)) return 'role-att'; return 'role-mid'; }
+  function ensureLineupStruct(side){
+    const lu = match.lineups[side];
+    lu.module = lu.module || '4-4-2';
+    lu.starters = Array.isArray(lu.starters)? lu.starters: [];
+    lu.bench = Array.isArray(lu.bench)? lu.bench: [];
+    while(lu.starters.length<11) lu.starters.push(null);
+    while(lu.bench.length<9) lu.bench.push(null);
+  // Migrazione stato aVoto: titolari default true, panchina default false
+  lu.starters = lu.starters.map(s=> { if(!s) return s; if(s.aVoto===undefined) s.aVoto=true; return s; });
+  lu.bench = lu.bench.map(s=> { if(!s) return s; if(s.aVoto===undefined) s.aVoto=false; return s; });
+  }
+  function renderHero(match, home, away, data){
+    const band = document.getElementById('matchColorBand'); if(!band) return;
+    const compMeta = data.meta.competitions?.[match.compId] || {}; const compLogo = compMeta.logo;
+    const homeLogo = home.logo? `<img src='${home.logo}' alt='${home.name}'>` : `<span class='team-logo-fallback'>${(home.name||'?').split(' ').map(w=>w[0]).slice(0,2).join('')}</span>`;
+    const awayLogo = away.logo? `<img src='${away.logo}' alt='${away.name}'>` : `<span class='team-logo-fallback'>${(away.name||'?').split(' ').map(w=>w[0]).slice(0,2).join('')}</span>`;
+  const compLogoHtml = compLogo? `<img src='${compLogo}' alt='Competizione'>` : `<span class='comp-logo-fallback'>${(match.compId||'C').slice(0,3).toUpperCase()}</span>`;
+  // caption: prefer match.round, then match.giornata, then match.matchday
+  const roundVal = match.round || match.giornata || match.matchday;
+  const compCaption = roundVal? `<div class='comp-caption'>${roundVal}a giornata</div>` : '';
+    const haveGoals = match.goals && match.goals.home!=null && match.goals.away!=null;
+    const havePoints = match.points && match.points.home!=null && match.points.away!=null;
+  const goalsLine = `<div class='goals-line'><span>${haveGoals? match.goals.home : '-'}</span><span>${haveGoals? match.goals.away : '-'}</span></div>`;
+  // format points: show integer without decimals, show single .5 if present, otherwise show up to 2 decimals
+  const fmtPoints = (v) => {
+    if(v==null) return '-';
+    const n = Number(v);
+    if(Number.isNaN(n)) return '-';
+    if(Number.isInteger(n)) return String(n);
+    // if half-point like 0.5, 1.5 etc
+    if(Math.abs(Math.round(n*2) - n*2) < 1e-9) {
+      const half = Math.round(n*2)/2;
+      return (Number.isInteger(half) ? String(half) : half.toFixed(1));
+    }
+    return n.toFixed(2);
+  };
+  const pointsLine = `<div class='points-line'><span>${havePoints? fmtPoints(match.points.home): '-'}</span><span>${havePoints? fmtPoints(match.points.away): '-'}</span></div>`;
+    const hCols = Array.isArray(home.colors)&&home.colors.length? [home.colors[0], home.colors[1]||home.colors[0]]: ['#1e293b','#334155'];
+    const aCols = Array.isArray(away.colors)&&away.colors.length? [away.colors[0], away.colors[1]||away.colors[0]]: ['#374151','#6b7280'];
+    band.style.background = `linear-gradient(135deg, ${hCols[0]}, ${hCols[1]}) left / 50% 100% no-repeat, linear-gradient(135deg, ${aCols[0]}, ${aCols[1]}) right / 50% 100% no-repeat`;
+    // Info aggiuntive: data, stadio, città
+    const matchDate = match.date ? new Date(match.date).toLocaleDateString('it-IT', { day:'2-digit', month:'2-digit', year:'numeric' }) : '';
+  let stadium = home.stadium || '-';
+  const homeHasStadium = !!(home.stadium && (home.stadium.toString().trim().toLowerCase() !== 'non costruito') );
+  if (!homeHasStadium) stadium = 'Stadio Comunale';
+    const city = home.city || '-';
+  band.innerHTML = `
+      <div class='match-top-info' aria-hidden='false'>
+        <div class='info-item'><span style='font-size:14px;'>📅</span><span>${matchDate}</span></div>
+  <div class='info-item'><span style='font-size:14px;'>🏟️</span><span>${stadium}${homeHasStadium? " <span class='stadium-bonus'>+0.5</span>":''}</span></div>
+        <div class='info-item'><span style='font-size:14px;'>📍</span><span>${city}</span></div>
+      </div>
+      <div class='band-inner'>
+        <div class='team-side home-team'>
+          <!-- large lateral logo removed; keeping container for spacing -->
+        </div>
+        <div class='center-core'>
+          <div class='comp-badge-wrap'>
+            <div class='comp-logo-badge'>${compLogoHtml}</div>
+            ${compCaption}
+          </div>
+          <div class='center-score-row'>
+            <div class='center-team home-inline'>
+                <div class='team-logo-small'><a href='club.html?id=${home.id}' style='color:inherit;text-decoration:none;'>${homeLogo}</a></div>
+                <div class='team-name-small'><a href='club.html?id=${home.id}' style='color:inherit;text-decoration:none;'>${home.name}</a></div>
+              </div>
+            ${goalsLine}
+            <div class='center-team away-inline'>
+              <div class='team-logo-small'><a href='club.html?id=${away.id}' style='color:inherit;text-decoration:none;'>${awayLogo}</a></div>
+              <div class='team-name-small'><a href='club.html?id=${away.id}' style='color:inherit;text-decoration:none;'>${away.name}</a></div>
+            </div>
+          </div>
+          ${pointsLine}
+        </div>
+        <div class='team-side away-team'>
+          <!-- large lateral logo removed; keeping container for spacing -->
+        </div>
+      </div>
+      <button id='editMatchBtn' class='edit-btn' aria-label='Modifica partita' title='Modifica partita'>✎</button>`;
+  const editBtn = document.getElementById('editMatchBtn');
+    if(editBtn) editBtn.addEventListener('click', ()=> { 
+      try { ensureLineupStruct('home'); ensureLineupStruct('away'); openEditMatchModal(match); } catch(e){ console.error('Errore apertura modal partita', e); uiAlert('Errore apertura modal: '+e.message); }
+    });
+  // Core header elements visible by default (stepwise hide/show removed)
+    // Ensure no inline transforms remain after rendering (symmetry adjustments are disabled)
+    requestAnimationFrame(()=> adjustHeaderSymmetry());
+  }
+  function adjustHeaderSymmetry(){
+    // Disabled: clear any inline transform that might have been left from earlier runs.
+    const band=document.getElementById('matchColorBand'); if(!band) return;
+    const homeEl=band.querySelector('.home-team'); const awayEl=band.querySelector('.away-team');
+    if(homeEl) homeEl.style.transform='';
+    if(awayEl) awayEl.style.transform='';
+    return;
+  }
+  window.addEventListener('resize', ()=> { adjustHeaderSymmetry(); });
+  function renderTeams(match, home, away, data){
+    ensureLineupStruct('home'); ensureLineupStruct('away');
+    const cont = document.getElementById('teamsContainer');
+    const homePitch = buildPitch('home', home);
+    const awayPitch = buildPitch('away', away);
+    const homeBenchBlock = `<div class='bench-stack'>${buildBench('home', home)}${buildTribuna('home', home)}</div>`;
+    const awayBenchBlock = `<div class='bench-stack'>${buildBench('away', away)}${buildTribuna('away', away)}</div>`;
+    // Layout: (sx->dx) panchina+tribuna casa | campo casa | campo trasferta | panchina+tribuna trasferta
+    cont.innerHTML = `<div class='lineups-row'>${homeBenchBlock}${homePitch}${awayPitch}${awayBenchBlock}</div>`;
+  }
+  function buildPitch(side, club){
+    const lu = match.lineups[side];
+    const struct = moduleStructure(lu.module);
+    let idxCounter=0;
+    // Calcolo posizioni verticali come frazioni (POR alto, attacco basso)
+    const totalLines = struct.length; // es: 4 linee: por, difesa, centrocampo, attacco
+    const layerY = (lineIdx) => 8 + ( (lineIdx) / (totalLines-1) ) * 84; // percent inside box (padding accounted)
+    const slotsHTML=[];
+    struct.forEach((line,lineIdx)=> {
+      let yPerc = layerY(lineIdx);
+      // Spostamento verticale progressivo: POR resta invariato, tutte le altre linee salgono.
+      // Offset = - (base 2% + fattore progressivo fino a 8% circa sull'ultima linea)
+      if(lineIdx>0){
+        const prog = lineIdx/(totalLines-1); // 0..1 (ultima linea = 1)
+        const offset = -(4 + prog*9); // da -4% fino a circa -13%
+        yPerc += offset;
+      }
+      const count = line.length;
+      line.forEach((slotOpts,j)=>{
+        const idx = idxCounter++;
+        const slot = lu.starters[idx];
+        const roleLabel = slotOpts.join('/');
+        // Posizionamento orizzontale: singolo al centro; coppia più stretta (40/60) per evitare eccessiva apertura; altrimenti distribuzione 10-90%
+        let xPerc;
+        if(count===1){ xPerc=50; }
+  else if(count===2){ xPerc = j===0? 35 : 65; }
+        else if(count===3){ // avvicina leggermente le due esterne verso il centro
+          const triple = [30,50,70];
+          xPerc = triple[j];
+        } else { xPerc = ( (j)/(count-1) )*80 + 10; }
+          if(!slot){
+          slotsHTML.push(`<div class='slot' data-idx='${idx}' style='top:${yPerc}%;left:${xPerc}%;'><span class='role'>${roleLabel.split('/').map(r=>`<span class="role-badge ${roleClass(r)}" style="width:16px;height:16px;font-size:7px;">${r}</span>`).join('')}</span><span class='name'>-</span></div>`);
+        } else {
+          // Calcola voteTotal solo se esiste un voto grezzo (evita mostrare 0 quando non ancora giocato)
+          if(slot.voteTotal==null && slot.voteRaw!=null && slot.voteRaw!=='SV') slot.voteTotal = computeVoteTotal(slot);
+          const p = getPlayer(slot.playerId); const inactive = slot.aVoto===false;
+          let displayName = p? p.name : '?'; let nameCls='';
+          if(p){ const parts = displayName.trim().split(/\s+/); if(parts.length===2){ displayName = parts[0] + '<br>' + parts[1]; nameCls=' two-line'; } }
+          // Render bonus icons for this slot
+          const bonusHtml = renderBonusIcons(slot);
+          slotsHTML.push(`<div class='slot${inactive?' inactive':''}' data-idx='${idx}' style='top:${yPerc}%;left:${xPerc}%;'><span class='role'>${roleLabel.split('/').map(r=>`<span class="role-badge ${roleClass(r)}" style="width:16px;height:16px;font-size:7px;">${r}</span>`).join('')}</span><span class='name${nameCls}'>${playerLinkHTML(slot.playerId, displayName, { data, rawHtml:true })}</span><span class='vote-row'>${slot.voteTotal!=null? `<span class='vote-bonus'>${formatVote(slot.voteTotal)}</span>`:''}${bonusHtml}</span></div>`);
+        }
+      });
+    });
+  const grid = `<div class='pitch-wrap' data-side='${side}'><div class='team-title' style='display:flex;align-items:flex-start;gap:10px;justify-content:space-between;margin:0 0 6px;'>
+      <span class='club-tag' style='font-size:13px;display:flex;align-items:center;gap:8px;'>
+        ${club.logo? `<img src='${club.logo}' alt='${club.name}' style='width:32px;height:32px;border-radius:10px;'>`:'🏳️'}
+        <span style='display:flex;flex-direction:column;align-items:flex-start;'>
+          <span style='font-size:13px;font-weight:700;'>${club.name}</span>
+          <span style='font-size:10px;color:#fff;margin-top:2px;letter-spacing:.7px;font-weight:600;text-transform:uppercase;opacity:.92;'>ALLENATORE: ${club.president||'-'}</span>
+        </span>
+      </span>
+      <span class='module-badge' style='margin-left:auto;align-self:center;'>${lu.module}</span>
+    </div><div class='pitch-grid'><div class='pitch-lines'>
+      <div class='half-line'></div>
+      <div class='center-circle'></div>
+      <div class='center-spot'></div>
+      <div class='pen-area top'></div>
+      <div class='pen-area bottom'></div>
+      <div class='goal-area top'></div>
+      <div class='goal-area bottom'></div>
+      <div class='pen-spot top'></div>
+      <div class='pen-spot bottom'></div>
+  <div class='pen-arc top'></div>
+  <div class='pen-arc bottom'></div>
+    </div>${slotsHTML.join('')}</div></div>`;
+    return grid;
+  }
+  function buildBench(side, club){
+    const lu = match.lineups[side];
+    const rows = lu.bench.map((b,i)=>{
+      if(!b) return `<tr><td>${i+1}</td><td></td><td class='name-cell'>-</td><td class='fv-cell'></td></tr>`;
+      const p=getPlayer(b.playerId); const roles=(p?.roles||[]).slice(0,3).map(r=>`<span class='role-badge ${roleClass(r)}'>${r}</span>`).join('');
+    const inactive = b.aVoto===false;
+    const bonusHtml = renderBonusIcons(b, true);
+  return `<tr class='${inactive?'inactive':''}'><td>${i+1}</td><td class='roles-cell'>${roles}</td><td class='name-cell'>${p? playerLinkHTML(b.playerId, p.name, { data }): '?'}</td><td class='fv-cell'>${b.voteTotal!=null? formatVote(b.voteTotal):''}</td><td class='bonus-cell'>${bonusHtml}</td></tr>`;
+    }).join('');
+    const colors = Array.isArray(club.colors)&&club.colors.length? [club.colors[0], club.colors[1]||club.colors[0]]: ['#334','#556'];
+    return `<table class='bench-mini' aria-label='Panchina ${club.name}'>
+      <thead>
+        <tr class='bench-head-row'><th colspan='5' style="background:linear-gradient(90deg, ${colors[0]}, ${colors[1]});">Panchina</th></tr>
+        <tr><th>#</th><th>R</th><th>Giocatore</th><th>FV</th><th></th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+  }
+  
+  function buildTribuna(side, club){
+    // Giocatori attivi del club non schierati né titolari né in panchina
+    const lu = match.lineups[side];
+    const all = getClubPlayers(club.id);
+    const usedIds = new Set([
+      ...lu.starters.filter(Boolean).map(s=> s.playerId),
+      ...lu.bench.filter(Boolean).map(b=> b.playerId)
+    ]);
+    let freePlayers = all.filter(p=> !usedIds.has(p.id));
+    // Ordina per ruolo usando l'ordine globale dell'app (se presente in data.rolesOrder) con fallback a fixedRoleOrder
+    const fixedRoleOrder = ['POR','DC','B','DD','DS','E','M','C','T','W','A','PC'];
+    const fixedIndex = fixedRoleOrder.reduce((m,r,i)=>{m[r]=i;return m;},{});
+    const roleOrderArr = data.rolesOrder && data.rolesOrder.length ? data.rolesOrder : fixedRoleOrder;
+    const orderIndex = roleOrderArr.reduce((m,r,i)=>{m[r]=i;return m;}, { ...fixedIndex });
+    const roleRank = (p) => {
+      const roles = p?.roles || [];
+      if(!roles.length) return 999;
+      return roles.reduce((acc,r)=> Math.min(acc, (orderIndex[r] ?? 999)), 999);
+    };
+    freePlayers.sort((a,b)=> {
+      const ra = roleRank(a);
+      const rb = roleRank(b);
+      if(ra!==rb) return ra-rb;
+      return a.name.localeCompare(b.name);
+    });
+    const colors = Array.isArray(club.colors)&&club.colors.length? [club.colors[0], club.colors[1]||club.colors[0]]: ['#334','#556'];
+  const rows = Array.from({length:10}).map((_,i)=> {
+      const p = freePlayers[i];
+      if(!p) return `<tr><td>${i+1}</td><td></td><td class='name-cell'>-</td><td class='fv-cell'></td></tr>`;
+      const roles=(p.roles||[]).slice(0,3).map(r=>`<span class='role-badge ${roleClass(r)}'>${r}</span>`).join('');
+  return `<tr><td>${i+1}</td><td class='roles-cell'>${roles}</td><td class='name-cell'>${playerLinkHTML(p.id, p.name, { data })}</td><td class='fv-cell'></td></tr>`;
+    }).join('');
+    return `<table class='bench-mini tribuna-table' aria-label='Tribuna ${club.name}' style='margin-top:10px;'>
+      <thead>
+        <tr class='bench-head-row'><th colspan='4' style="background:linear-gradient(90deg, ${colors[0]}, ${colors[1]});">TRIBUNA</th></tr>
+        <tr><th>#</th><th>R</th><th>Giocatore</th><th>FV</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+  }
+  function getPlayer(pid){ return data.players.find(p=> p.id===pid); }
+  // Ri-attacca listener bottone modifica se perso da patch precedenti
+  // Re-attach edit button handler if present inside the top-info box
+  const topInfo = document.querySelector('.match-top-info');
+  const editBtn2 = topInfo ? topInfo.querySelector('#editMatchBtn') : null;
+  if(editBtn2 && !editBtn2.dataset.bound){ editBtn2.dataset.bound='1'; editBtn2.addEventListener('click', ()=> openEditMatchModal(match)); }
+
+  function openEditMatchModal(match){
+  // Build modal body with due lineup tables e sezione risultato
+    const homeClub = home; const awayClub = away;
+    const body = `<form id='matchEditForm' autocomplete='off'><div class='modal-grid'>${buildSideEdit('home', homeClub)}${buildSideEdit('away', awayClub)}${buildScoreEdit()}</div></form>`;
+  const { modalEl, whenClosed } = openCustomModal({ title:'Modifica partita', bodyHTML: body, actions:[{key:'cancel',label:'Annulla',variant:'btn-outline',cancel:true},{key:'save',label:'Salva'}] });
+  setupPlayerSuggestions(modalEl);
+  // Live update: toggle 'inactive' class on field slots when A voto checkbox changes
+  modalEl.addEventListener('change', (e)=>{
+    const cb = e.target;
+    if(cb && cb.name && cb.name.match(/^(home|away)_(s|b)_\d+_av$/)){
+      const name = cb.name; // e.g. home_s_3_av
+      const m = name.match(/^(home|away)_(s|b)_(\d+)_av$/);
+      if(!m) return;
+      const side = m[1]; const type = m[2]; const idx = Number(m[3]);
+      // find the pitch-wrap for this side
+      const pitch = document.querySelector(`.pitch-wrap[data-side='${side}']`);
+      if(!pitch) return;
+      // starters are rendered as .slot elements in order; compute slot index for starters
+      // rebuild same mapping as buildPitch: slots are counted sequentially across lines
+      const slots = Array.from(pitch.querySelectorAll('.slot'));
+      // Determine which slot corresponds: starters are first 11 slots (bench not in slots)
+      if(type==='s'){
+        const slotEl = slots[idx];
+        if(slotEl){ if(cb.checked) slotEl.classList.remove('inactive'); else slotEl.classList.add('inactive'); }
+      } else {
+        // bench rows don't have slots on the pitch; no update needed for bench here
+      }
+    }
+  });
+  whenClosed.then(res=>{
+      if(res.action!=='save') return;
+      const fd = res.formData; if(!fd){ console.warn('Nessun formData catturato'); return; }
+      ['home','away'].forEach(side => {
+        const lu = match.lineups[side];
+        lu.module = fd.get(side+'_module') || lu.module;
+    const flatRoles = flatModuleRoles(lu.module); // array di array
+    for(let i=0;i<11;i++){
+          const baseName = side+'_s_'+i;
+          const pid = fd.get(baseName+'_pid');
+          if(pid){
+            let voteRaw = fd.get(baseName+'_vote');
+            const isSv = voteRaw && voteRaw.toString().trim().toUpperCase()==='SV';
+            if(voteRaw==='') voteRaw=null; // solo vuoto
+            // Titolari: read checkbox state directly from the modal (FormData omette unchecked checkboxes)
+            const cbEl = modalEl.querySelector(`input[name='${baseName}_av']`);
+            const aVoto = cbEl ? !!cbEl.checked : (fd.get(baseName+'_av')==='on' || fd.get(baseName+'_av')===null);
+            const slot = lu.starters[i] || { playerId: pid };
+            slot.playerId = pid;
+      slot.role = (flatRoles[i] && flatRoles[i][0]) || '';
+            if(isSv){ slot.voteRaw='SV'; } else { slot.voteRaw = voteRaw!=null? Number(voteRaw): null; }
+            slot.bonuses = slot.bonuses || {};
+            // Leggi bonus nascosti
+            BONUS_TYPES.forEach(bt=> { const v=fd.get(`${side}_s_${i}_bonus_${bt.key}`); slot.bonuses[bt.key]= v? Number(v): 0; });
+            if(isSv){ slot.voteTotal='SV'; }
+            else { slot.voteTotal = slot.voteRaw!=null? computeVoteTotal(slot): null; }
+            // if the vote is SV, treat the player as not aVoto (inactive on field)
+            slot.aVoto = isSv ? false : aVoto;
+            lu.starters[i] = slot;
+          } else {
+            lu.starters[i] = null;
+          }
+        }
+        for(let b=0;b<9;b++){
+          const base = side+'_b_'+b;
+          const pid = fd.get(base+'_pid');
+          if(pid){
+            let voteRaw = fd.get(base+'_vote');
+            const isSv = voteRaw && voteRaw.toString().trim().toUpperCase()==='SV';
+            if(voteRaw==='') voteRaw=null;
+            // Panchina: read checkbox state directly from the modal (FormData omette unchecked checkboxes)
+            const cbElB = modalEl.querySelector(`input[name='${base}_av']`);
+            const aVoto = cbElB ? !!cbElB.checked : (fd.get(base+'_av')==='on');
+            const benchSlot = lu.bench[b] || { playerId: pid };
+            benchSlot.playerId = pid;
+            if(isSv){ benchSlot.voteRaw='SV'; } else { benchSlot.voteRaw = voteRaw!=null? Number(voteRaw): null; }
+            benchSlot.bonuses = benchSlot.bonuses || {};
+            BONUS_TYPES.forEach(bt=> { const v=fd.get(`${side}_b_${b}_bonus_${bt.key}`); benchSlot.bonuses[bt.key]= v? Number(v): 0; });
+            if(isSv){ benchSlot.voteTotal='SV'; }
+            else { benchSlot.voteTotal = benchSlot.voteRaw!=null? computeVoteTotal(benchSlot): null; }
+            benchSlot.aVoto = aVoto;
+            lu.bench[b] = benchSlot;
+          } else { lu.bench[b] = null; }
+        }
+      });
+      // Goals manual entry
+      match.goals = { home: valOrNull(fd.get('goals_home')), away: valOrNull(fd.get('goals_away')) };
+      // Also propagate manual scores into the competition schedule so calendars show them
+      try{
+        if(match && match.compId != null && typeof match.giornata !== 'undefined' && typeof match.giornataIndex !== 'undefined'){
+          const compMeta = data.meta.competitions && data.meta.competitions[match.compId];
+          if(compMeta){
+            compMeta.schedule = compMeta.schedule || {};
+            compMeta.schedule[match.giornata] = compMeta.schedule[match.giornata] || [];
+            compMeta.schedule[match.giornata][match.giornataIndex] = compMeta.schedule[match.giornata][match.giornataIndex] || { homeClubId: match.homeClubId, awayClubId: match.awayClubId, homeScore: null, awayScore: null };
+            compMeta.schedule[match.giornata][match.giornataIndex].homeScore = match.goals.home;
+            compMeta.schedule[match.giornata][match.giornataIndex].awayScore = match.goals.away;
+          }
+        }
+      }catch(e){ console.warn('Failed to propagate match scores to schedule', e); }
+      // Compute points automatically as sum of voteTotal for players marked aVoto (ignoring 'SV')
+      const computeMatchPointsFromLineups = ()=>{
+        const sides = ['home','away']; const out = { home:0, away:0 };
+        sides.forEach(side=>{
+          const lu = match.lineups[side] || { starters: [], bench: [] };
+          let s = 0;
+          (lu.starters||[]).forEach(slot=>{
+            if(!slot) return; if(slot.aVoto!==true) return; if(slot.voteTotal==null) return; if((slot.voteTotal||'').toString().toUpperCase()==='SV') return;
+            const v = Number(slot.voteTotal); if(isFinite(v)) s += v;
+          });
+          (lu.bench||[]).forEach(slot=>{
+            if(!slot) return; if(slot.aVoto!==true) return; if(slot.voteTotal==null) return; if((slot.voteTotal||'').toString().toUpperCase()==='SV') return;
+            const v = Number(slot.voteTotal); if(isFinite(v)) s += v;
+          });
+          out[side] = Math.round(s*100)/100;
+        });
+        // Apply home stadium bonus: +0.5 to home points if home club owns stadium
+        try{
+          const hasStadium = !!(home && home.stadium && home.stadium.toString().trim().toLowerCase() !== 'non costruito');
+          if(hasStadium){ out.home = Math.round((out.home + 0.5)*100)/100; }
+        }catch(e){ /* non-critical */ }
+        return out;
+      };
+  match.points = computeMatchPointsFromLineups();
+  saveData(data);
+  // notify other listeners in same tab that data changed (so pages like competition can refresh live)
+  try{ window.dispatchEvent(new CustomEvent('bbslDataUpdated', { detail: { source: 'match', mid: match.id } })); }catch(e){}
+  announce('Partita aggiornata'); renderHero(match, home, away, data); renderTeams(match, home, away, data);
+    });
+
+    // Gestione popups bonus/malus
+    const modal = modalEl;
+  let bonusPopup=null; let hoverCloseTimer=null;
+  function closeBonus(){ if(bonusPopup){ bonusPopup.remove(); bonusPopup=null; } if(hoverCloseTimer){ clearTimeout(hoverCloseTimer); hoverCloseTimer=null; } }
+    function openBonus(btn){
+      closeBonus();
+      const side=btn.dataset.side, type=btn.dataset.type, idx=btn.dataset.idx;
+      const base=`${side}_${type}_${idx}`;
+      const existing = BONUS_TYPES.map(bt=> ({...bt, val: Number(modal.querySelector(`[name='${base}_bonus_${bt.key}']`)?.value||'')||0 }));
+  const html = `<div class='bonus-popup'><button class='close-bonus' aria-label='Chiudi'>&times;</button><h5>Bonus / Malus</h5>${existing.map(bt=> `<label>${bt.label}<input type='number' step='1' min='0' data-bonus-input='${bt.key}' value='${bt.val||''}' ${bt.multi? '' : 'max=1'}></label>`).join('')}<div style='margin-top:6px;text-align:right;'><button type='button' class='btn-sm' data-apply-bonus>OK</button></div></div>`;
+  const wrap=document.createElement('div'); wrap.innerHTML=html; const popup=wrap.firstChild; document.body.appendChild(popup); bonusPopup=popup;
+      // position
+      const r=btn.getBoundingClientRect(); popup.style.top=(r.bottom+6+window.scrollY)+'px'; popup.style.left=Math.min(r.left, window.innerWidth-230)+'px';
+      popup.querySelector('.close-bonus').addEventListener('click', closeBonus);
+      popup.querySelector('[data-apply-bonus]').addEventListener('click', ()=> {
+        BONUS_TYPES.forEach(bt=> { const inp=popup.querySelector(`[data-bonus-input='${bt.key}']`); const val=inp && inp.value? Number(inp.value): 0; const hidden=modal.querySelector(`[name='${base}_bonus_${bt.key}']`); if(hidden) hidden.value= val||''; });
+        // toggle evidenza
+        const any = BONUS_TYPES.some(bt=> { const hidden=modal.querySelector(`[name='${base}_bonus_${bt.key}']`); return hidden && Number(hidden.value)>0; });
+        btn.classList.toggle('has', any);
+  // aggiorna FV live
+  const baseKey=`${base}`; let raw=0; const voteInput=modal.querySelector(`[name='${base}_vote']`); if(voteInput) raw=parseFloat(voteInput.value)||0; let total=raw; BONUS_TYPES.forEach(bt=> { const hidden=modal.querySelector(`[name='${base}_bonus_${bt.key}']`); const cnt=hidden && hidden.value? Number(hidden.value):0; if(cnt){ total += cnt*bt.delta; } }); const cell=modal.querySelector(`[data-fv='${base}']`); if(cell) cell.textContent= total? formatVote(total):'';
+        closeBonus();
+      });
+    }
+  function scheduleClose(){ if(hoverCloseTimer) clearTimeout(hoverCloseTimer); hoverCloseTimer=setTimeout(()=> closeBonus(), 350); }
+  modal.addEventListener('mouseover', e=> { const btn=e.target.closest('[data-bonus-btn]'); if(btn){ openBonus(btn); } });
+  modal.addEventListener('click', e=> { const btn=e.target.closest('[data-bonus-btn]'); if(btn){ openBonus(btn); } });
+  document.addEventListener('mousemove', e=> { if(bonusPopup){ const overBtn=e.target.closest('[data-bonus-btn]'); const overPopup=e.target.closest('.bonus-popup'); if(overPopup){ if(hoverCloseTimer) clearTimeout(hoverCloseTimer); } else if(!overBtn){ scheduleClose(); } } });
+    // Live recalcolo FV quando cambia un input voto
+    modal.addEventListener('input', e=> {
+      if(e.target.matches("input[name$='_vote']")){
+        const name=e.target.getAttribute('name'); // side_type_idx_vote
+        const base=name.replace(/_vote$/,'');
+        // raccogli valori
+        const raw=parseFloat(e.target.value)||0;
+        let total=raw;
+        BONUS_TYPES.forEach(bt=> { const h=modal.querySelector(`[name='${base}_bonus_${bt.key}']`); const cnt=h && h.value? Number(h.value):0; if(cnt){ total+= cnt*bt.delta; } });
+  const fvCell=modal.querySelector(`[data-fv='${base}']`); if(fvCell) fvCell.textContent= total? formatVote(total):'';
+        // Live SV handling: if user types 'SV' for a starter, mark the corresponding .slot on the pitch as inactive
+        try{
+          const m = name.match(/^(home|away)_(s|b)_(\d+)_vote$/);
+          if(m){ const side=m[1], type=m[2], idx=Number(m[3]); const valRaw = (e.target.value||'').toString().trim().toUpperCase();
+            if(type==='s'){
+              const pitch = document.querySelector(`.pitch-wrap[data-side='${side}']`);
+              if(pitch){ const slots = Array.from(pitch.querySelectorAll('.slot')); const slotEl = slots[idx]; if(slotEl){ if(valRaw==='SV'){ slotEl.classList.add('inactive'); } else {
+                    // if not SV, defer to checkbox state (if checked -> active, else keep inactive)
+                    const cb = modalEl.querySelector(`input[name='${side}_s_${idx}_av']`);
+                    if(cb){ if(cb.checked) slotEl.classList.remove('inactive'); else slotEl.classList.add('inactive'); } else { slotEl.classList.remove('inactive'); }
+                  } }
+              }
+            }
+          }
+        }catch(err){ /* non critico */ }
+      }
+    });
+    // Recalculate match points (sum of FV of players marked aVoto) and update readonly fields
+    function recalcMatchPoints(){
+      try{
+        const computeForSide = (side)=>{
+          let sum = 0;
+          // iterate starters
+          for(let i=0;i<11;i++){
+            const aVotoEl = modal.querySelector(`input[name='${side}_s_${i}_av']`);
+            if(!aVotoEl || !aVotoEl.checked) continue;
+            const fvCell = modal.querySelector(`[data-fv='${side}_s_${i}']`);
+            if(!fvCell) continue;
+            const txt = fvCell.textContent.trim(); if(!txt) continue;
+            if(txt.toUpperCase()==='SV') continue;
+            const n = parseFloat(txt.replace(',', '.')); if(isFinite(n)) sum += n;
+          }
+          // bench players marked aVoto also count
+          for(let b=0;b<9;b++){
+            const aVotoEl = modal.querySelector(`input[name='${side}_b_${b}_av']`);
+            if(!aVotoEl || !aVotoEl.checked) continue;
+            const fvCell = modal.querySelector(`[data-fv='${side}_b_${b}']`);
+            if(!fvCell) continue;
+            const txt = fvCell.textContent.trim(); if(!txt) continue;
+            if(txt.toUpperCase()==='SV') continue;
+            const n = parseFloat(txt.replace(',', '.')); if(isFinite(n)) sum += n;
+          }
+          return Math.round(sum*100)/100;
+        };
+  const ph = modal.querySelector("input[name='points_home']");
+  const pa = modal.querySelector("input[name='points_away']");
+  let homePts = computeForSide('home');
+  const awayPts = computeForSide('away');
+  try{ const hasStadium = !!(home && home.stadium && home.stadium.toString().trim().toLowerCase() !== 'non costruito'); if(hasStadium) homePts = Math.round((homePts + 0.5)*100)/100; }catch(e){}
+  if(ph) ph.value = (homePts||homePts===0)? homePts : '';
+  if(pa) pa.value = (awayPts||awayPts===0)? awayPts : '';
+      }catch(e){ console.warn('recalcMatchPoints error', e); }
+    }
+    // Hook recalc to relevant events: votes, bonuses, and av checkboxes
+    modal.addEventListener('change', e=>{
+      const target = e.target;
+      if(target && target.name && (target.name.match(/_vote$/) || target.name.match(/_bonus_/) || target.name.match(/_av$/))){
+        // small debounce
+        clearTimeout(modal._recalcTimer);
+        modal._recalcTimer = setTimeout(()=> { recalcMatchPoints(); }, 80);
+      }
+    });
+    // initial recalc when opening
+    setTimeout(()=> recalcMatchPoints(), 30);
+    // Aggiorna dinamicamente i badge ruolo quando si cambia il modulo nel popup (solo estetica finché non si salva)
+    modal.querySelectorAll('[data-module-select]')?.forEach(sel=> {
+      sel.addEventListener('change', ()=> {
+        const side = sel.getAttribute('data-module-select');
+        const mod = sel.value;
+        const flat = flatModuleRoles(mod);
+        const clubName = side==='home'? home.name : away.name;
+        const tbody = modal.querySelector(`table[aria-label='${clubName} titolari'] tbody`);
+        if(!tbody) return;
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        flat.forEach((opts,i)=> {
+          const row = rows[i]; if(!row) return; const cell=row.querySelector('.roles-cell'); if(!cell) return; cell.innerHTML = opts.map(r=>`<span class='role-badge ${roleClass(r)}'>${r}</span>`).join('');
+        });
+      });
+    });
+    window.addEventListener('keydown', e=> { if(e.key==='Escape') closeBonus(); });
+    window.addEventListener('click', e=> { if(bonusPopup && !e.target.closest('.bonus-popup') && !e.target.closest('[data-bonus-btn]')) closeBonus(); }, { capture:true });
+  }
+  function buildScoreEdit(){
+    return `<div class='team-edit-box'><h4>Risultato</h4><div style='display:flex;flex-wrap:wrap;gap:16px;'>
+      <label>Gol Casa <input name='goals_home' type='number' min='0' value='${match.goals?.home??''}'></label>
+      <label>Gol Trasferta <input name='goals_away' type='number' min='0' value='${match.goals?.away??''}'></label>
+      <label title='Calcolati automaticamente dalla somma dei fantavoti dei giocatori a voto'>Punti Casa <input name='points_home' type='number' step='0.01' value='${match.points?.home??''}' readonly></label>
+      <label title='Calcolati automaticamente dalla somma dei fantavoti dei giocatori a voto'>Punti Trasferta <input name='points_away' type='number' step='0.01' value='${match.points?.away??''}' readonly></label>
+    </div></div>`;
+  }
+  function buildSideEdit(side, club){
+    const lu = match.lineups[side];
+    const flat = flatModuleRoles(lu.module);
+  const startersRows = flat.map((opts,i)=> {
+      const rDisplay = opts.join('/');
+      const slot = lu.starters[i];
+      const playerObj = slot? getPlayer(slot.playerId): null;
+  const rBadges = opts.map(r=>`<span class='role-badge ${roleClass(r)}'>${r}</span>`).join('');
+  const hasBonus = slot && slot.bonuses && Object.keys(slot.bonuses).some(k=> slot.bonuses[k]);
+  const bonusHiddenInputs = BONUS_TYPES.map(bt=> `<input type='hidden' name='${side}_s_${i}_bonus_${bt.key}' value='${slot?.bonuses?.[bt.key]??''}'>`).join('');
+  return `<tr>
+    <td>${i+1}</td>
+    <td class='av-cell'><input type='checkbox' name='${side}_s_${i}_av' ${(slot && slot.aVoto===false)?'':'checked'}></td>
+    <td class='roles-cell'>${rBadges}</td>
+    <td><div class='player-input-wrap'>
+      <input type='text' class='player-name-input' data-side='${side}' data-type='s' data-idx='${i}' data-roles='${opts.join(',')}' value='${playerObj? playerObj.name.replace(/'/g,"&#39;") : ''}' placeholder='Giocatore'>
+      <input type='hidden' name='${side}_s_${i}_pid' value='${playerObj? playerObj.id: ''}'>
+    </div></td>
+  <td><input name='${side}_s_${i}_vote' type='text' inputmode='decimal' placeholder='V/SV' value='${slot?.voteRaw??''}' style='width:54px;'></td>
+    <td><button type='button' class='bonus-btn ${hasBonus?'has':''}' data-bonus-btn data-side='${side}' data-type='s' data-idx='${i}'>B/M</button>${bonusHiddenInputs}</td>
+  <td class='fv-cell' data-fv='${side}_s_${i}'>${slot?.voteTotal!=null? formatVote(slot.voteTotal):''}</td>
+  </tr>`;
+    }).join('');
+    const benchRows = Array.from({length:9}).map((_,i)=> {
+      const slot = lu.bench[i];
+      const playerObj = slot? getPlayer(slot.playerId): null;
+    const hasBonus = slot && slot.bonuses && Object.keys(slot.bonuses).some(k=> slot.bonuses[k]);
+    const bonusHiddenInputs = BONUS_TYPES.map(bt=> `<input type='hidden' name='${side}_b_${i}_bonus_${bt.key}' value='${slot?.bonuses?.[bt.key]??''}'>`).join('');
+    return `<tr>
+      <td>${i+1}</td>
+      <td class='av-cell'><input type='checkbox' name='${side}_b_${i}_av' ${slot && slot.aVoto===true?'checked':''}></td>
+      <td class='roles-cell'>-</td>
+      <td><div class='player-input-wrap'>
+        <input type='text' class='player-name-input' data-side='${side}' data-type='b' data-idx='${i}' data-role='' value='${playerObj? playerObj.name.replace(/'/g,"&#39;") : ''}' placeholder='Giocatore'>
+        <input type='hidden' name='${side}_b_${i}_pid' value='${playerObj? playerObj.id: ''}'>
+      </div></td>
+  <td><input name='${side}_b_${i}_vote' type='text' inputmode='decimal' placeholder='V/SV' value='${slot?.voteRaw??''}' style='width:54px;'></td>
+      <td><button type='button' class='bonus-btn ${hasBonus?'has':''}' data-bonus-btn data-side='${side}' data-type='b' data-idx='${i}'>B/M</button>${bonusHiddenInputs}</td>
+  <td class='fv-cell' data-fv='${side}_b_${i}'>${slot?.voteTotal!=null? formatVote(slot.voteTotal):''}</td>
+    </tr>`;
+    }).join('');
+    return `<div class='team-edit-box'><h4>${club.name} <span style='font-weight:500;font-size:11px;'>(${side==='home'?'Casa':'Trasferta'})</span></h4>
+      <label style='font-size:11px;'>Modulo <select name='${side}_module' data-module-select='${side}'>${Object.keys(MODULES).map(m=> `<option value='${m}' ${lu.module===m?'selected':''}>${m}</option>`).join('')}</select></label>
+      <div style='margin-top:8px;overflow:auto;max-height:260px;'>
+    <table class='table-lineup' aria-label='${club.name} titolari'><thead><tr><th>#</th><th class='av-col'>A voto</th><th>R</th><th>Giocatore</th><th>V</th><th>B/M</th><th>FV</th></tr></thead><tbody>${startersRows}</tbody></table>
+    <table class='table-lineup' aria-label='${club.name} panchina' style='margin-top:10px;'><thead><tr><th>#</th><th class='av-col'>A voto</th><th>R</th><th>Giocatore</th><th>V</th><th>B/M</th><th>FV</th></tr></thead><tbody>${benchRows}</tbody></table>
+      </div>
+      <small style='font-size:10px;color:#555;display:block;margin-top:6px;'>Digita il nome: suggerimenti filtrati per ruolo (titolari) / tutti (panchina).</small>
+    </div>`;
+  }
+  function computeVoteTotal(slot){
+    if(slot==null) return null;
+    if(slot.voteRaw==null || slot.voteRaw==='' || slot.voteRaw==='SV') return null; // nessun voto
+    const base = Number(slot.voteRaw); if(!isFinite(base)) return null;
+    let tot=base; const b=slot.bonuses||{}; Object.keys(b).forEach(k=> { const type=BONUS_TYPES.find(t=>t.key===k); if(type){ tot += (b[k]||0)*type.delta; } });
+    return Math.round(tot*100)/100; }
+  function formatVote(v){
+    if(v==null || v==='') return '';
+    if(typeof v==='string') { const up=v.trim().toUpperCase(); if(up==='SV') return 'SV'; }
+    const n=Number(v); if(!isFinite(n)) return '';
+    const roundedHalf = Math.round(n*2)/2;
+    return String(roundedHalf);
+  }
+  // Render bonus icons for a slot. compact=true makes smaller badges suitable for bench table
+  function renderBonusIcons(slot, compact){
+    if(!slot || !slot.bonuses) return '';
+    const keys = Object.keys(slot.bonuses||{}).filter(k=> {
+      if(!slot.bonuses[k]) return false;
+      const type = BONUS_TYPES.find(t=> t.key===k);
+      if(type && type.noIcon) return false; // skip bonuses that shouldn't show an icon
+      return true;
+    });
+    if(!keys.length) return '';
+  // slightly smaller icons: bench compact, pitch slightly reduced
+  const size = compact?12:14;
+    const parts = keys.map(k=>{
+      const cnt = slot.bonuses[k]||0;
+      // map bonus key to filename in media/bonus-malus
+      const map = {
+        gol: 'Gol_Bonus.png',
+        assist: 'Assist_Bonus.png',
+        reteInv: 'ReteInviolata_Bonus.png',
+        rigParato: 'RigoreParato_Bonus.png',
+        amm: 'Ammonizione_Malus.png',
+        esp: 'Espulsione_Malus.png',
+        golSubito: 'GolSubito_Malus.png',
+        autogol: 'Autogol_Malus.png',
+        rigSbagliato: 'RigoreSbagliato_Malus.png'
+      };
+      const fname = map[k] || '';
+      let img = '';
+      // special inline icon for the 'Adatta ruolo' malus: orange circle with white '-1'
+      if(k === 'adattaRuolo'){
+        img = `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 24 24' style='display:block;'><circle cx='12' cy='12' r='12' fill='#ff8c00'></circle><text x='12' y='16' font-size='12' font-family='Arial, Helvetica, sans-serif' font-weight='700' fill='#ffffff' text-anchor='middle'>-1</text></svg>`;
+      } else if(fname){
+        img = `<img src='media/Bonus-Malus/${fname}' alt='${k}' style='width:${size}px;height:${size}px;display:block;'>`;
+      }
+      const countHtml = cnt>1? `<div class='count'>x${cnt}</div>` : '';
+      return `<div class='bonus-icon' data-key='${k}' title='${(BONUS_TYPES.find(bt=>bt.key===k)?.label)||k}'>${img}${countHtml}</div>`;
+    });
+    return `<div class='bonus-icons'>${parts.join('')}</div>`;
+  }
+  function valOrNull(v){ return v===''||v==null? null : Number(v); }
+  function getClubPlayers(clubId){ const club=data.clubs.find(c=> c.id===clubId); if(!club) return []; return (club.roster||[]).filter(r=> r.status==='active').map(r=> data.players.find(p=> p.id===r.playerId)).filter(Boolean); }
+  function setupPlayerSuggestions(modalEl){
+    const box=document.createElement('div'); box.className='player-suggest-box'; box.style.display='none'; modalEl.appendChild(box);
+    let current=null;
+    function show(inp){
+      const side=inp.dataset.side; const rolesAttr=(inp.dataset.roles||'').split(',').filter(Boolean); const q=inp.value.trim().toLowerCase(); const clubObj= side==='home'? home: away; let players=getClubPlayers(clubObj.id);
+      // Giocatori già usati (titolari o panchina) -> esclusi dai suggerimenti degli slot successivi
+      const currentHidden = inp.parentElement.querySelector("input[type='hidden']");
+      const currentId = currentHidden && currentHidden.value ? currentHidden.value : null;
+      const usedIds = new Set(Array.from(modalEl.querySelectorAll("input[type='hidden'][name$='_pid']"))
+        .map(h=> h.value).filter(v=> v && v!==currentId));
+      // Filtra per ruolo se necessario
+      if(rolesAttr.length) players=players.filter(p=> (p.roles||[]).some(r=> rolesAttr.includes(r)) );
+      // Filtra per testo
+      if(q) players=players.filter(p=> p.name.toLowerCase().includes(q));
+      // Escludi già scelti salvo quello corrente
+      players = players.filter(p=> !usedIds.has(p.id));
+      players.sort((a,b)=> a.name.localeCompare(b.name));
+      box.innerHTML=players.slice(0,50).map(p=> `<div class='player-suggest-item' data-id='${p.id}'><span>${p.name}</span><span class='role-badges'>${(p.roles||[]).map(r=>`<span class='role-badge ${roleClass(r)}' style='width:18px;height:18px;font-size:8px;'>${r}</span>`).join('')}</span></div>`).join('') || `<div style='padding:6px 4px;font-size:10px;opacity:.6;'>Nessun giocatore</div>`;
+      const r=inp.getBoundingClientRect(); box.style.top=(r.bottom+2)+'px'; box.style.left=r.left+'px'; box.style.display='block'; current=inp;
+    }
+    function hide(){ box.style.display='none'; current=null; }
+    modalEl.addEventListener('input', e=> { const inp=e.target.closest('.player-name-input'); if(inp){ show(inp); const hid=inp.parentElement.querySelector("input[type='hidden']"); if(hid) hid.value=''; } });
+    modalEl.addEventListener('focusin', e=> { const inp=e.target.closest('.player-name-input'); if(inp) show(inp); });
+    modalEl.addEventListener('click', e=> { const item=e.target.closest('.player-suggest-item'); if(item && current){ const id=item.dataset.id; const pl=data.players.find(p=> p.id===id); current.value=pl?pl.name:''; const hid=current.parentElement.querySelector("input[type='hidden']"); if(hid) hid.value=id; hide(); } else if(!e.target.closest('.player-suggest-box') && !e.target.classList.contains('player-name-input')) hide(); });
+    modalEl.addEventListener('keydown', e=> { if(e.key==='Escape') hide(); });
+    // Cambio modulo dinamico: aggiorna colonna ruolo
+    modalEl.querySelectorAll('[data-module-select]').forEach(sel=> sel.addEventListener('change', e=> {
+      const side=e.target.getAttribute('data-module-select');
+      const newModule=e.target.value; const flat=flatModuleRoles(newModule);
+      const table = e.target.closest('.team-edit-box').querySelector('table');
+  if(table){ const rows=table.querySelectorAll('tbody tr'); rows.forEach((tr,i)=> { const cell=tr.children[2]; if(!flat[i]) return; if(cell){ cell.innerHTML=flat[i].map(r=>`<span class='role-badge ${roleClass(r)}'>${r}</span>`).join(''); } const inp=tr.querySelector('.player-name-input'); if(inp) inp.dataset.roles=flat[i].join(','); }); }
+    }));
+  }
+})();
+</script>
+<script src="src/js/back.js"></script>
+</body>
+</html>

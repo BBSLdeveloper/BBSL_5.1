@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<title>Savegame - Bar Birsa Super League Official App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+<header class="global-top-bar site-nav">
+  <div class="left-group">
+    <button class="back-btn" aria-label="Indietro" title="Indietro">◀</button>
+    <div class="brand"><span class="dot"></span><span>BBSL</span></div>
+  </div>
+  <nav aria-label="Navigazione principale">
+    <a href="home.html">Home</a>
+    <a href="clubs.html">Club</a>
+    <a href="competizioni.html">Competizioni</a>
+    <a href="listone.html">Listone</a>
+    <a href="asta.html">Asta</a>
+    <a href="mercato.html">Mercato</a>
+    <a href="albo.html">Albo d'oro</a>
+    <a href="savegame.html" aria-current="page" class="active">Savegame</a>
+  </nav>
+</header>
+<main>
+  <section class="hero fade-in" style="background:linear-gradient(100deg,var(--comp-primary,#0d1522),var(--comp-secondary,#334155)); color:#fff; border:1px solid rgba(255,255,255,0.18); box-shadow:0 6px 18px -4px rgba(0,0,0,0.55); position:relative; overflow:hidden;">
+  <img src="media/BBSL_logo_nero.png" alt="Logo BBSL (notturno)" style="position:absolute; top:10px; right:12px; width:86px; max-width:25%; height:auto; filter:drop-shadow(0 2px 6px rgba(0,0,0,0.6)); opacity:.95;" />
+    <h1 style="text-shadow:0 2px 6px rgba(0,0,0,0.35); letter-spacing:.5px; padding-right:120px;">Gestione Fantacalcio Evoluta</h1>
+    <p class="subtitle">Controlla aste, contratti, budget e competizioni in un'unica interfaccia veloce. Esporta, sperimenta in sandbox e mantieni lo storico completo.</p>
+    <div class="stat-grid" id="homeStats">
+      <div class="stat-card"><h3>Giocatori</h3><div class="value" id="statPlayers">-</div><div class="delta" id="deltaPlayers">&nbsp;</div></div>
+      <div class="stat-card"><h3>Club</h3><div class="value" id="statClubs">-</div><div class="delta" id="deltaClubs">&nbsp;</div></div>
+      <div class="stat-card"><h3>Contratti Attivi</h3><div class="value" id="statContracts">-</div><div class="delta" id="deltaContracts">&nbsp;</div></div>
+      <div class="stat-card"><h3>Ingaggi Totali</h3><div class="value" id="statWage">-</div><div class="delta" id="deltaWage">&nbsp;</div></div>
+    </div>
+  </section>  <section class="panel accented">
+    <h2 class="border-accent">Savegame & Dati</h2>
+    
+    <!-- Sezione principale: Export/Import compresso (per mobile) -->
+    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a87 100%); border-radius: 12px; padding: 16px; margin-bottom: 16px; border: 1px solid rgba(255,255,255,0.1);">
+      <h3 style="margin: 0 0 8px 0; color: #4ade80; font-size: 15px; display: flex; align-items: center; gap: 8px;">
+        <span style="font-size: 18px;">📱</span> Formato Compresso (Consigliato per Mobile)
+      </h3>
+      <p style="margin: 0 0 12px 0; font-size: 13px; color: rgba(255,255,255,0.8);">
+        Usa il formato <strong>.bbsl</strong> per file più piccoli (~70-80% in meno). Funziona su tutti i dispositivi!
+      </p>
+      <div class="toolbar" style="gap: 8px;">
+        <button id="exportCompressedBtn" class="btn-lg" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%); border: none;">
+          📦 Esporta .bbsl
+        </button>
+        <label class="import-label btn-lg" style="margin: 0; background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%); border: none; cursor: pointer;">
+          📥 Importa .bbsl/.json
+          <input type="file" id="importCompressedFile" accept=".bbsl,.json,application/json" hidden>
+        </label>
+      </div>
+      <p id="compressionStats" style="margin: 8px 0 0 0; font-size: 12px; color: rgba(255,255,255,0.6);"></p>
+    </div>
+    
+    <!-- Sezione secondaria: opzioni avanzate -->
+    <details style="margin-bottom: 12px;">
+      <summary style="cursor: pointer; font-weight: 600; color: var(--text-secondary); padding: 8px 0;">
+        ⚙️ Opzioni Avanzate
+      </summary>
+      <div class="toolbar" style="margin-top: 12px; flex-wrap: wrap; gap: 8px;">
+        <button id="exportBtn" class="btn">Esporta JSON (completo)</button>
+        <button id="exportOptimizedBtn" class="btn">Esporta JSON Lite</button>
+        <label class="import-label btn" style="margin: 0; cursor: pointer;">
+          Importa JSON
+          <input type="file" id="importFile" accept="application/json" hidden>
+        </label>
+        <button id="optimizeBtn" class="btn" title="Ricostruisce indici e log in modo ottimizzato">Ottimizza dopo import</button>
+        <button id="storageInfoBtn" class="btn" title="Mostra dimensione LocalStorage">Info spazio</button>
+        <button id="repairDataBtn" class="btn" title="Ricalcola ORIG e mappa canonica">Ripara dati</button>
+        <button id="resetBtn" class="btn-danger btn">Reset Completo</button>
+      </div>
+    </details>
+    
+    <p class="text-muted" style="margin-top:4px;font-size:13px;">
+      💡 <strong>Consiglio:</strong> Usa sempre il formato .bbsl per condividere i salvataggi. È più piccolo e funziona meglio su mobile.
+    </p>
+  </section>
+  <section class="panel">
+    <h2 class="border-accent">Avvio rapido</h2>
+    <ol style="margin:8px 0 0 18px; line-height:1.5; font-size:14px;">
+      <li>Importa (o crea) i giocatori dal Listone.</li>
+      <li>Crea / verifica club e colori.</li>
+      <li>Esegui l'asta registrando gli acquisti.</li>
+      <li>Gestisci contratti e svincoli nelle pagine club.</li>
+      <li>Monitora budget e transazioni.</li>
+    </ol>
+  </section>
+</main>
+<script type="module">
+import { ensureAuth } from './src/js/auth.js';
+import { initData, exportData, importData, resetToDefault, optimizeAfterImport, repairOriginalityAndCanonical, exportDataCompressed, importDataCompressed, exportDataOptimized, getDataSizeStats, getStorageStatus, saveData } from './src/js/storage.js';
+import { uiAlert, uiConfirm, announce } from './src/js/ui.js';
+(async () => {
+  await ensureAuth();
+  let appData = await initData();
+  (function markCurrent(){ const cur='savegame.html'; document.querySelectorAll('.site-nav nav a').forEach(a=>{ if(a.getAttribute('href').toLowerCase()===cur){ a.classList.add('active'); a.setAttribute('aria-current','page'); } }); })();
+  function refreshStats(){
+    const players = appData.players.length;
+    const clubs = appData.clubs.length;
+    const contracts = appData.clubs.reduce((sum,c)=> sum + c.roster.filter(r=>r.status==='active').length,0);
+    const wage = appData.clubs.reduce((sum,c)=> sum + (c.wageTotal||0),0);
+    document.getElementById('statPlayers').textContent = players;
+    document.getElementById('statClubs').textContent = clubs;
+    document.getElementById('statContracts').textContent = contracts;
+    document.getElementById('statWage').textContent = wage;
+  }
+  refreshStats();
+  
+  // Mostra statistiche di compressione all'avvio
+  try {
+    const stats = getDataSizeStats(appData);
+    if (stats) {
+      document.getElementById('compressionStats').innerHTML = 
+        `📊 Dati attuali: <strong>${stats.totalKB} KB</strong> → Compresso: <strong>${stats.compressedKB} KB</strong> (−${stats.compressionRatio}%)`;
+    }
+  } catch(e) { console.warn('Statistiche non disponibili', e); }
+  
+  // === EXPORT COMPRESSO (.bbsl) ===
+  document.getElementById('exportCompressedBtn').addEventListener('click', async () => {
+    try {
+      const result = await exportDataCompressed(appData);
+      await uiAlert(`✅ Esportazione completata!\n\n📦 File: ${result.filename}\n📉 Riduzione: ${result.ratio}%\n📊 ${Math.round(result.originalSize/1024)} KB → ${Math.round(result.compressedSize/1024)} KB`);
+      announce('Esportazione compressa completata');
+    } catch(err) {
+      await uiAlert('❌ Errore export: ' + err.message);
+    }
+  });
+  
+  // === IMPORT COMPRESSO (.bbsl o .json) ===
+  document.getElementById('importCompressedFile').addEventListener('change', async (e) => {
+    if (e.target.files[0]) {
+      const file = e.target.files[0];
+      try {
+        appData = await importDataCompressed(file);
+        refreshStats();
+        // Aggiorna statistiche
+        try {
+          const stats = getDataSizeStats(appData);
+          if (stats) {
+            document.getElementById('compressionStats').innerHTML = 
+              `📊 Dati attuali: <strong>${stats.totalKB} KB</strong> → Compresso: <strong>${stats.compressedKB} KB</strong> (−${stats.compressionRatio}%)`;
+          }
+        } catch(_) {}
+        await uiAlert(`✅ Import riuscito!\n\n📁 File: ${file.name}\n\n💡 Suggerimento: premi "Ottimizza dopo import" nelle opzioni avanzate per ricostruire gli indici.`);
+        announce('Import riuscito');
+      } catch(err) {
+        await uiAlert('❌ Errore import: ' + err.message);
+        announce('Errore import');
+      }
+      e.target.value = ''; // reset input
+    }
+  });
+  
+  // === EXPORT JSON OTTIMIZZATO (lite) ===
+  document.getElementById('exportOptimizedBtn').addEventListener('click', async () => {
+    try {
+      const result = await exportDataOptimized(appData);
+      await uiAlert(`✅ Esportazione JSON Lite completata!\n\n📄 File: ${result.filename}\n📊 Dimensione: ${Math.round(result.size/1024)} KB`);
+      announce('Esportazione lite completata');
+    } catch(err) {
+      await uiAlert('❌ Errore export: ' + err.message);
+    }
+  });
+  
+  document.getElementById('exportBtn').addEventListener('click', () => { exportData(appData); announce('Esportazione completata'); });
+  document.getElementById('importFile').addEventListener('change', async (e) => {
+    if (e.target.files[0]) {
+      try { appData = await importData(e.target.files[0]); refreshStats(); await uiAlert('Import riuscito! (Suggerito: premi "Ottimizza dopo import")'); announce('Import riuscito'); }
+      catch(err) { uiAlert('Errore import: ' + err.message); announce('Errore import'); }
+    }
+  });
+  document.getElementById('resetBtn').addEventListener('click', async () => {
+    if (await uiConfirm('Resetta tutti i dati locali?')) { resetToDefault(); announce('Dati resettati'); location.reload(); }
+  });
+  document.getElementById('optimizeBtn').addEventListener('click', async () => {
+    try {
+      optimizeAfterImport(appData);
+      refreshStats();
+      await uiAlert('Ottimizzazione completata. Indici/Log ricostruiti in modo compatto.');
+    } catch (e) {
+      await uiAlert('Errore ottimizzazione: ' + (e?.message||e));
+    }
+  });
+  document.getElementById('storageInfoBtn').addEventListener('click', async () => {
+    try {
+      const status = await getStorageStatus();
+      const stats = getDataSizeStats(appData);
+      let msg = `📊 Stato Storage:\n\n`;
+      msg += `IndexedDB: ${status.indexedDBAvailable ? '✅ Attivo' : '❌ Non disponibile'}\n`;
+      if (status.idbDataExists) msg += `  └ Dati presenti in IndexedDB\n`;
+      if (status.localStorageUsed) msg += `LocalStorage: ${status.localStorageKB} KB (residuo)\n`;
+      msg += `\n📦 Dati correnti:\n`;
+      msg += `  • Originali: ${stats.totalKB} KB (~${stats.totalMB} MB)\n`;
+      msg += `  • Dopo pulizia: ${stats.cleanKB} KB\n`;
+      msg += `  • Compressi .bbsl: ${stats.compressedKB} KB\n`;
+      msg += `  • Compressione: ${stats.compressionRatio}%`;
+      await uiAlert(msg);
+    } catch(e) {
+      await uiAlert('Errore lettura storage: ' + (e?.message||e));
+    }
+  });
+  document.getElementById('repairDataBtn').addEventListener('click', async () => {
+    try {
+      await repairOriginalityAndCanonical(appData);
+      // salva dati aggiornati
+      await saveData(appData);
+      refreshStats();
+      await uiAlert('Riparazione completata: ORIG ricalcolati e mappa canonica aggiornata.');
+      announce('Riparazione dati completata');
+    } catch (e) {
+      await uiAlert('Errore riparazione: ' + (e?.message||e));
+    }
+  });
+})();
+</script>
+<script src="src/js/back.js"></script>
+</body>
+</html>

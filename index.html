@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<title>BBSL App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="src/styles.css" />
+</head>
+<!-- (Rimossa intestazione grafica avanzata per uniformare alla versione semplice) -->
+<body>
+<main style="display:flex;align-items:center;justify-content:center;min-height:60vh;font-family:system-ui,Arial,sans-serif;">
+  <div style="text-align:center;max-width:480px;padding:20px;">
+    <h1 style="font-size:24px;margin:0 0 10px;">Caricamento...</h1>
+    <p style="margin:0;color:#555;">Reindirizzamento alla Home</p>
+  </div>
+</main>
+<script type="module">
+import { ensureAuth } from './src/js/auth.js';
+// Index: redirect di default alla Home. Per la sezione Savegame ora usare savegame.html.
+(async () => {
+  await ensureAuth();
+  location.replace('home.html');
+})();
+</script>
+<script src="src/js/back.js"></script>
+</body>
+</html>

@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<title>Listone Giocatori - Bar Birsa Super League Official App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="src/styles.css" />
+<style>
+/* Page specific minimal overrides (avoid duplicating design system) */
+#playersTable th { text-align:left; }
+#playersTable tbody td:first-child { text-align:left; }
+.inline-actions button { margin:0 2px; }
+/* Barra sottile Importa + Aggiungi */
+#playersTable th[data-sort="quote"], #playersTable td.col-quote { text-align:left; }
+#importAddBar { background:#fff; border:1px solid var(--color-border); padding:6px 10px; border-radius:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:14px 0 18px; box-shadow:0 2px 4px -2px rgba(0,0,0,0.08); }
+#importAddBar input[type="file"] { font-size:11px; padding:2px; }
+#importAddBar button, #importAddBar input, #importAddBar select { font-size:12px; }
+#importAddBar form { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+#importAddBar form input { padding:4px 6px; height:30px; line-height:1; flex:0 0 120px; }
+#importAddBar form input[name="name"] { flex:0 0 150px; }
+#importAddBar form button { height:30px; padding:4px 10px; }
+#csvStatus { font-size:11px; min-width:110px; }
+</style>
+</head>
+<body>
+<header class="global-top-bar site-nav">
+  <div class="left-group">
+    <button class="back-btn" aria-label="Indietro" title="Indietro">◀</button>
+    <div class="brand"><span class="dot"></span><span>BBSL</span></div>
+  </div>
+  <nav aria-label="Navigazione principale">
+    <a href="home.html">Home</a>
+    <a href="clubs.html">Club</a>
+    <a href="competizioni.html">Competizioni</a>
+    <a href="listone.html">Listone</a>
+    <a href="asta.html">Asta</a>
+  <a href="mercato.html">Mercato</a>
+  <a href="albo.html">Albo d'oro</a>
+  <a href="savegame.html">Savegame</a>
+  </nav>
+</header>
+<main>
+  <section id="listoneHero" class="hero fade-in" style="margin-top:0; position:relative;">
+    <h1 id="listoneHeroTitle" style="margin:0 0 6px;">Listone Giocatori</h1>
+    <p class="subtitle">Gestione elenco completo giocatori. Filtra per ruolo, ricerca per nome, visualizza quelli già assegnati e modifica anagrafiche. I giocatori già originali nell'altra divisione sono evidenziati.</p>
+    <div class="toolbar" style="margin-top:18px;">
+      <div id="divisionSwitch" class="toolbar-group"></div>
+      <input id="search" class="search-input" placeholder="Cerca nome" aria-label="Cerca giocatore" />
+      <select id="roleFilter" aria-label="Filtra per ruolo"><option value="">Ruolo</option></select>
+      <button id="showAssignedBtn" type="button" class="btn-secondary btn-sm">Già assegnati</button>
+    </div>
+    <div id="listoneHeroLogoBox" class="hero-division-logo" aria-hidden="true"></div>
+  </section>
+  <div id="importAddBar" aria-label="Importa o aggiungi giocatore">
+    <div style="display:flex; align-items:center; gap:6px;">
+      <input type="file" id="csvFile" accept=".csv,text/csv" aria-label="File CSV" />
+      <input type="date" id="listoneDate" aria-label="Data listone" style="height:30px;" />
+      <button id="importCsvBtn" class="btn-sm" style="height:30px;">Importa</button>
+      <small id="csvStatus"></small>
+      <small id="lastListoneDate" style="font-size:11px;min-width:120px;color:var(--color-text-muted);"></small>
+    </div>
+    <form id="addPlayerForm" autocomplete="off">
+      <input name="name" placeholder="Nome" aria-label="Nome" required />
+      <input name="realClub" placeholder="Club" aria-label="Club reale" />
+      <input name="roles" placeholder="Ruoli" aria-label="Ruoli" />
+      <input name="quote" type="number" placeholder="Quota" aria-label="Quotazione" />
+      <button class="btn-secondary btn-sm" style="flex:0 0 auto;">Salva</button>
+    </form>
+  </div>
+  <section class="panel">
+    <h2 id="listTitle" style="margin-top:0;">Listone</h2>
+    <table id="playersTable" class="data-table table-compact">
+      <thead><tr>
+        <th class="sortable" data-sort="name">Nome / Club reale</th>
+        <th class="sortable" data-sort="roles">Ruoli</th>
+        <th class="sortable" data-sort="quote">Quotazione</th>
+        <th>Azioni</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="table-note">Mostra solo giocatori liberi nella divisione selezionata. Quelli originali nell'altra competizione sono evidenziati con sfondo tenue.</div>
+  </section>
+</main>
+<div id="modalRoot"></div>
+<div id="assignedRoot"></div>
+<div id="liveRegion" aria-live="polite" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;"></div>
+<script type="module">
+import { ensureAuth } from './src/js/auth.js';
+import { initData, saveData } from './src/js/storage.js';
+import { addPlayer } from './src/js/model.js';
+import { uiAlert, uiConfirm, announce } from './src/js/ui.js';
+(async () => {
+  await ensureAuth();
+  let data = await initData();
+  const roleOrder = data.rolesOrder || [];
+  const orderIndex = roleOrder.reduce((m,r,i)=>{m[r]=i;return m;},{});
+  const cleanRole = r => r.trim().toUpperCase();
+  const splitRolesString = str => str.replace(/\s+/g,'').split(/[;,/]/).map(cleanRole).filter(Boolean);
+  const sortRoles = roles => roles.slice().map(cleanRole).sort((a,b)=> (orderIndex[a]??99) - (orderIndex[b]??99));
+  const rolePrimaryIndex = roles => roles && roles.length ? Math.min(...roles.map(r => (orderIndex[cleanRole(r)]??999))) : 999;
+  const roleClass = r => { if (r==='POR') return 'role-gk'; if (['B','DC','DD','DS'].includes(r)) return 'role-def'; if (['E','M','C'].includes(r)) return 'role-mid'; if (['W','T'].includes(r)) return 'role-wing'; if (['A','PC'].includes(r)) return 'role-att'; return 'role-mid'; };
+  const roleBadgesHTML = roles => `<span class='role-badges'>${sortRoles(roles).map(r=>`<span class=\"role-badge ${roleClass(r)}\">${r}</span>`).join('')}</span>`;
+  const divisions = data.divisions || [];
+  let currentDivisionId = divisions[0]?.id || 'div_a';
+  const ALL_TIME_ID = 'all_time';
+
+  // Ensure all-time snapshots exist
+  data.meta = data.meta || {};
+  data.meta.allTime = data.meta.allTime || []; // array of player snapshots { id,name,roles,realClub,quote }
+  data.players.forEach(p => { if (Array.isArray(p.roles)) { let nr=[]; let changed=false; p.roles.forEach(r=>{ if (/[;,/]/.test(r)) { nr.push(...splitRolesString(r)); changed=true; } else nr.push(cleanRole(r)); }); if (changed) p.roles = Array.from(new Set(nr)); p.roles = sortRoles(p.roles); } });
+  saveData(data);
+  const hero = document.getElementById('listoneHero');
+  const heroLogoBox = document.getElementById('listoneHeroLogoBox');
+  const switchContainer = document.getElementById('divisionSwitch');
+  divisions.forEach(d => { const btn = document.createElement('button'); btn.className = 'switch-btn'+(d.id===currentDivisionId?' active':''); btn.dataset.div = d.id; btn.type='button'; btn.textContent = d.name; btn.addEventListener('click', () => { if (currentDivisionId===d.id) return; document.querySelectorAll('.switch-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); currentDivisionId = d.id; updateDivisionHero(); updateListTitle(); render(); announce('Divisione cambiata'); }); switchContainer.appendChild(btn); });
+  // Add All-time switch
+  const atBtn = document.createElement('button'); atBtn.className = 'switch-btn'+(currentDivisionId===ALL_TIME_ID?' active':''); atBtn.dataset.div = ALL_TIME_ID; atBtn.type='button'; atBtn.textContent = 'All-time'; atBtn.addEventListener('click', () => { if (currentDivisionId===ALL_TIME_ID) return; document.querySelectorAll('.switch-btn').forEach(b=>b.classList.remove('active')); atBtn.classList.add('active'); currentDivisionId = ALL_TIME_ID; updateDivisionHero(); updateListTitle(); render(); announce('All-time selected'); }); switchContainer.appendChild(atBtn);
+  function findDivisionMeta(id){ return data.meta && data.meta.competitions && data.meta.competitions[id]; }
+  function divisionColors(id){ const meta=findDivisionMeta(id); if(meta && Array.isArray(meta.colors) && meta.colors.length){ return [meta.colors[0], meta.colors[1]||meta.colors[0]]; }
+    const clubs = data.clubs.filter(c=>c.divisionId===id && Array.isArray(c.colors)); if(clubs.length){ const freq=new Map(); clubs.forEach(c=>{ const col=c.colors[0]; if(col) freq.set(col,(freq.get(col)||0)+1); }); const sorted=[...freq.entries()].sort((a,b)=>b[1]-a[1]); const primary=sorted[0]?.[0]||'#1e3a8a'; const secondary=sorted[1]?.[0]|| clubs.find(c=>c.colors[1])?.colors[1] || '#2563eb'; return [primary,secondary]; }
+    return ['#1e3a8a','#2563eb']; }
+  function updateDivisionHero(){
+    if(currentDivisionId===ALL_TIME_ID){
+      // All-time hero: try to reuse the official BBSL competition colors and logo if present
+      const comps = data.meta && data.meta.competitions ? data.meta.competitions : {};
+      // Prefer `div_a` entry (BBSL) if present, otherwise try to find a competition with "bbsl" in the name
+      let bbslMeta = comps['div_a'] || Object.values(comps).find(c=> (c.name||'').toLowerCase().includes('bbsl')) || null;
+      let c1 = '#1e3a8a', c2 = '#2563eb';
+      if(bbslMeta && Array.isArray(bbslMeta.colors) && bbslMeta.colors.length){ c1 = bbslMeta.colors[0]; c2 = bbslMeta.colors[1] || bbslMeta.colors[0]; }
+      hero.style.background = `linear-gradient(120deg, ${c1}, ${c2})`;
+      hero.style.boxShadow = '0 10px 28px -10px rgba(0,0,0,0.55)';
+      hero.style.color='#fff';
+      hero.querySelector('.subtitle').style.maxWidth='880px';
+      // Use competition-provided logo if available, otherwise fallback to media asset
+      const logoSrc = bbslMeta && bbslMeta.logo ? bbslMeta.logo : 'media/BBSL_Logo.png';
+      heroLogoBox.innerHTML = `<img src='${logoSrc}' alt='BBSL' />`;
+      heroLogoBox.style.display='flex';
+      const h = document.getElementById('listoneHeroTitle'); h.textContent = 'Listone All-time';
+      return;
+    }
+    const div = divisions.find(x=>x.id===currentDivisionId);
+    const [c1,c2] = divisionColors(currentDivisionId);
+    hero.style.background = `linear-gradient(120deg, ${c1}, ${c2})`;
+    hero.style.boxShadow = '0 10px 28px -10px rgba(0,0,0,0.55)';
+    hero.style.color='#fff';
+    hero.querySelector('.subtitle').style.maxWidth='880px';
+    const metaLogo = data.meta?.competitions?.[currentDivisionId]?.logo;
+    if(metaLogo){ heroLogoBox.innerHTML = `<img src='${metaLogo}' alt='Logo ${div?.name||''}' />`; heroLogoBox.style.display='flex'; }
+    else { const fallback = (currentDivisionId==='div_a'?'media/BBSL_logo_nero.png': (currentDivisionId==='div_b'?'media/MBL_Trofeo.png':'')); if(fallback){ heroLogoBox.innerHTML = `<img src='${fallback}' alt='Logo ${div?.name||''}' />`; heroLogoBox.style.display='flex'; } else { heroLogoBox.textContent = div?.name?.split(' ').map(w=>w[0]).slice(0,3).join('')||''; } }
+    // Enhance heading with division name context
+    const h = document.getElementById('listoneHeroTitle'); h.textContent = 'Listone Giocatori';
+  }
+
+  // Populate data.meta.allTime with snapshots for any player who has been at least once in clubs of div_a or div_b
+  // This scans confirmed auction snapshots, club transactions (acquisto) and current rosters to build a deduplicated
+  // "all-time" registry of players purchased in any BBSL/MBL auction.
+  function syncAllTimeFromClubs(){
+    data.meta = data.meta || {};
+    data.meta.allTime = data.meta.allTime || [];
+    const existingIds = new Set((data.meta.allTime||[]).map(s=>s.id));
+    const playerIds = new Set();
+    const targetDivs = new Set(['div_a','div_b']);
+  const canonicalMap = (data.meta && data.meta.canonicalMap) ? data.meta.canonicalMap : {};
+
+    // 1) From confirmed auction snapshots (data.meta.auctionsConfirmed)
+    const confirmed = data.meta.auctionsConfirmed || {};
+  Object.keys(confirmed).forEach(key => {
+      // keys are formatted as `${divisionId}::${phase}::${year}` in the auction module
+      const parts = String(key).split('::');
+      const divId = parts[0];
+      if(!targetDivs.has(divId)) return;
+      const snap = confirmed[key];
+      if(snap && snap.clubs){
+        Object.values(snap.clubs).forEach(arr => {
+          if(Array.isArray(arr)) arr.forEach(entry => { if(entry && entry.playerId) playerIds.add(canonicalMap[entry.playerId] || entry.playerId); });
+        });
+      }
+    });
+
+    // 2) From club transactions (unconfirmed purchases recorded as transactions)
+    (data.clubs||[]).forEach(club => {
+      if(!targetDivs.has(club.divisionId)) return;
+      (club.transactions||[]).forEach(tx => {
+        if(tx && tx.meta && tx.meta.type === 'acquisto' && tx.meta.playerId) playerIds.add(canonicalMap[tx.meta.playerId] || tx.meta.playerId);
+      });
+      // 3) Also include current rosters (covers live state)
+      (club.roster||[]).forEach(r => { if(r && r.playerId) playerIds.add(canonicalMap[r.playerId] || r.playerId); });
+    });
+
+    // Merge into data.meta.allTime (deduplicated)
+    playerIds.forEach(pid => {
+      if(existingIds.has(pid)) return;
+      const p = data.players.find(x => x.id === pid);
+      const snap = {
+        id: pid,
+        name: p ? p.name : String(pid),
+        roles: p && Array.isArray(p.roles) ? p.roles.slice() : [],
+        realClub: p ? (p.realClub||'') : '',
+        quote: p ? (p.quote||0) : 0
+      };
+      data.meta.allTime.push(snap);
+      existingIds.add(pid);
+    });
+    saveData(data);
+  }
+  function updateListTitle(){ const div = divisions.find(x=>x.id===currentDivisionId); document.getElementById('listTitle').textContent = 'Listone ' + (div?div.name:''); }
+  updateDivisionHero();
+  updateListTitle();
+  // Ensure all-time snapshot is synchronized at startup
+  try{ syncAllTimeFromClubs(); }catch(e){ console.error('syncAllTime error', e); }
+  const roleFilter = document.getElementById('roleFilter');
+  roleOrder.forEach(r => { const opt = document.createElement('option'); opt.value=r; opt.textContent=r; roleFilter.appendChild(opt); });
+  const tbody = document.querySelector('#playersTable tbody');
+  let sortField = 'name'; let sortDir = 1; // 1 asc, -1 desc
+  function playerAssignedInDivision(playerId, divisionId) { return data.clubs.some(c => c.divisionId === divisionId && c.roster.some(r => r.playerId === playerId && r.status==='active')); }
+  function playerOriginalInOtherDivision(playerId, divisionId) { if (playerAssignedInDivision(playerId, divisionId)) return false; for (const c of data.clubs) { if (c.divisionId === divisionId) continue; if (c.roster.some(r => r.playerId === playerId && r.status==='active' && r.original)) return true; } return false; }
+  function render(){
+    const term = document.getElementById('search').value.toLowerCase();
+    const rf = roleFilter.value;
+    tbody.innerHTML = '';
+    const tableNoteEl = document.querySelector('.table-note');
+    if(currentDivisionId === ALL_TIME_ID){
+      if(tableNoteEl) tableNoteEl.textContent = '';
+      // show snapshots from data.meta.allTime (read-only)
+      const snaps = (data.meta && Array.isArray(data.meta.allTime)) ? data.meta.allTime.slice() : [];
+      const filtered = snaps.filter(s => (!term || s.name.toLowerCase().includes(term)) && (!rf || (s.roles||[]).includes(rf)));
+      filtered.sort((a,b)=>{ if(sortField==='name'){ return a.name.toLowerCase().localeCompare(b.name.toLowerCase())*sortDir; } if(sortField==='roles'){ const ai = rolePrimaryIndex(a.roles||[]), bi = rolePrimaryIndex(b.roles||[]); if(ai!==bi) return (ai-bi)*sortDir; return ( (a.roles||[]).join(',') ).localeCompare((b.roles||[]).join(',')) * sortDir; } if(sortField==='quote'){ return ( (a.quote||0) - (b.quote||0) ) * sortDir; } return 0; });
+      filtered.forEach(s => {
+        const tr = document.createElement('tr');
+        // Link only if id present (it should be) — opens player.html?id=...
+        const nameHtml = `<a href='player.html?id=${encodeURIComponent(s.id)}' style='color:inherit;text-decoration:none;'><span style='font-weight:600;'>${s.name}</span></a>`;
+        tr.innerHTML = `<td style='text-align:left;'>${nameHtml}<br><span style='font-size:11px;color:var(--color-text-muted);text-transform:uppercase;letter-spacing:.5px;'>${s.realClub||''}</span></td>` +
+          `<td>${roleBadgesHTML(s.roles||[])}</td>` +
+          `<td class='col-quote'>${s.quote||0}</td>` +
+          `<td class='inline-actions'><!-- read-only all-time --></td>`;
+        tbody.appendChild(tr);
+      });
+      return;
+    }
+    // default division view: show players not assigned in current division
+    if(tableNoteEl) tableNoteEl.textContent = 'Mostra solo giocatori liberi nella divisione selezionata. Quelli originali nell\'altra competizione sono evidenziati con sfondo tenue.';
+    let list = data.players.filter(p => !playerAssignedInDivision(p.id, currentDivisionId)).filter(p => !term || p.name.toLowerCase().includes(term)).filter(p => !rf || p.roles.includes(rf));
+    list.sort((a,b) => {
+      if (sortField === 'name') { const av=a.name.toLowerCase(), bv=b.name.toLowerCase(); if (av<bv) return -1*sortDir; if (av>bv) return 1*sortDir; return 0; }
+      if (sortField === 'roles') { const ai = rolePrimaryIndex(a.roles), bi = rolePrimaryIndex(b.roles); if (ai!==bi) return (ai-bi)*sortDir; const ar=sortRoles(a.roles).join(','), br=sortRoles(b.roles).join(','); return ar.localeCompare(br)*sortDir; }
+      if (sortField === 'quote') { return (a.quote - b.quote)*sortDir; }
+      return 0;
+    });
+    list.forEach(p => { const tr = document.createElement('tr'); const warn = playerOriginalInOtherDivision(p.id, currentDivisionId); if (warn) tr.classList.add('original-other'); tr.innerHTML = `<td style='text-align:left;'><span style='font-weight:600;'>${p.name}</span><br><span style='font-size:11px;color:var(--color-text-muted);text-transform:uppercase;letter-spacing:.5px;'>${p.realClub||''}</span>${warn?" <span class='badge-warning-soft'>ORIG altra</span>":''}</td>`+ `<td>${roleBadgesHTML(p.roles)}</td>`+ `<td class='col-quote'>${p.quote}</td>`+ `<td class='inline-actions'><button class='btn-outline btn-sm' data-edit='${p.id}' aria-label='Modifica ${p.name}'>Mod</button><button class='btn-danger btn-sm' data-del='${p.id}' aria-label='Elimina ${p.name}'>Del</button></td>`; tbody.appendChild(tr); });
+  }
+  // syncAllTimeFromClubs defined earlier
+  function openEditModal(player){
+    announce('Modifica giocatore '+player.name);
+    import('./src/js/ui.js').then(()=>{});
+    const root = document.getElementById('modalRoot');
+    const lastQuoteDay = (()=>{ const hist = Array.isArray(player.quoteHistory)?player.quoteHistory:[]; const last=hist[hist.length-1]; if(last && last.date) return String(last.date).slice(0,10); return (data.meta?.lastListoneDate) || new Date().toISOString().slice(0,10); })();
+    root.innerHTML = `<div class=\"modal-overlay\"><div class=\"modal\" role='dialog' aria-modal='true' aria-labelledby='editTitle'>
+<h3 id='editTitle'>Modifica Giocatore</h3>
+<form id='editPlayerForm' style='display:flex;flex-direction:column;gap:8px;'>
+  <label style='font-size:12px;font-weight:600;'>Nome <input name='name' value='${player.name}' required></label>
+  <label style='font-size:12px;font-weight:600;'>Club reale <input name='realClub' value='${player.realClub||''}'></label>
+  <label style='font-size:12px;font-weight:600;'>Ruoli <input name='roles' value='${sortRoles(player.roles).join(',')}'></label>
+  <div style='display:flex;gap:8px;align-items:center;flex-wrap:wrap;'>
+    <label style='font-size:12px;font-weight:600;'>Quotazione <input name='quote' type='number' value='${player.quote}'></label>
+    <label style='font-size:12px;font-weight:600;'>Data quotazione <input name='quoteDate' type='date' value='${lastQuoteDay}'></label>
+    <label style='font-size:12px;display:flex;align-items:center;gap:6px;'><input type='checkbox' name='updateHistory' checked> Registra in storico</label>
+  </div>
+  <div class='modal-actions'>
+    <button type='button' id='cancelEdit' class='btn-outline btn-sm' data-modal-cancel='1'>Annulla</button>
+    <button type='submit' class='btn-sm'>Salva</button>
+  </div>
+</form>
+</div></div>`;
+    document.getElementById('cancelEdit').addEventListener('click', ()=> { root.innerHTML=''; announce('Modifica annullata'); });
+    document.getElementById('editPlayerForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      player.name = String(fd.get('name')||'').trim();
+      player.realClub = String(fd.get('realClub')||'').trim();
+      player.roles = sortRoles(splitRolesString(String(fd.get('roles')||'')));
+      const newQuote = Number(fd.get('quote'))||0;
+      const qDay = /^\d{4}-\d{2}-\d{2}$/.test(String(fd.get('quoteDate')||'')) ? String(fd.get('quoteDate')) : (data.meta?.lastListoneDate || new Date().toISOString().slice(0,10));
+      const iso = qDay + 'T00:00:00.000Z';
+      const shouldHist = !!fd.get('updateHistory');
+      player.quote = newQuote;
+      if(shouldHist){
+        player.quoteHistory = Array.isArray(player.quoteHistory) ? player.quoteHistory : [];
+        const last = player.quoteHistory[player.quoteHistory.length-1];
+        if(last && Number(last.quote) === newQuote){
+          last.date = iso; // aggiorna solo la data dell'ultima entry se stessa quota
+        } else {
+          player.quoteHistory.push({ date: iso, quote: newQuote });
+        }
+      }
+      saveData(data);
+      root.innerHTML='';
+      render();
+      announce('Giocatore aggiornato');
+    });
+  }
+  function openAssignedPopup(){ announce('Elenco giocatori assegnati'); const root = document.getElementById('assignedRoot'); const entries = data.clubs.filter(c=>c.divisionId===currentDivisionId).flatMap(c => c.roster.filter(r=>r.status==='active').map(r=>({club:c,r}))); const grouped = new Map(); entries.forEach(e => { if(!grouped.has(e.r.playerId)) grouped.set(e.r.playerId, []); grouped.get(e.r.playerId).push(e); }); const rows = Array.from(grouped.entries()).map(([pid,list]) => { const p = data.players.find(pl=>pl.id===pid); if(!p) return ''; return list.map(e => { const badge = e.r.original ? '<span class="badge-original">ORIG</span>' : '<span class="badge-duplicate">DUP</span>'; return `<tr><td style='text-align:left;'>${p.name} ${badge}<br><span style='font-size:10px;color:var(--color-text-muted);'>${p.realClub||''}</span></td><td>${roleBadgesHTML(p.roles)}</td><td>${p.quote}</td><td>${e.r.wage}</td><td>${e.club.name}</td></tr>`; }).join(''); }).join(''); root.innerHTML = `<div class='modal-overlay'><div class='modal' role='dialog' aria-modal='true' aria-labelledby='assTitle'><h3 id='assTitle'>Già assegnati (${divisions.find(d=>d.id===currentDivisionId)?.name||''})</h3><div style='max-height:60vh;overflow:auto;'><table class='data-table table-compact'><thead><tr><th>Nome</th><th>Ruoli</th><th>Quota attuale</th><th>Stip.</th><th>Club</th></tr></thead><tbody>${rows}</tbody></table></div><div class='modal-actions'><button id='closeAssigned' class='btn-outline btn-sm' data-modal-cancel='1'>Chiudi</button></div></div></div>`; document.getElementById('closeAssigned').addEventListener('click', ()=> { root.innerHTML=''; announce('Popup chiuso'); }); }
+  document.getElementById('playersTable').addEventListener('click', async e => { if (e.target.dataset.edit) { const player = data.players.find(pl => pl.id === e.target.dataset.edit); if (player) openEditModal(player); } if (e.target.dataset.del) { const id = e.target.dataset.del; if (!(await uiConfirm('Eliminare il giocatore?'))) return; const assigned = data.clubs.some(c => c.roster.some(r => r.playerId === id && r.status==='active')); if (assigned) { uiAlert('Giocatore assegnato: non eliminabile'); return; } data.players = data.players.filter(p => p.id !== id); saveData(data); render(); announce('Giocatore eliminato'); } });
+  document.querySelectorAll('th.sortable').forEach(th => { th.tabIndex=0; th.setAttribute('role','columnheader'); th.addEventListener('click', () => { const field = th.dataset.sort; if (sortField === field) { sortDir *= -1; } else { sortField = field; sortDir = 1; } updateSortIndicators(); render(); announce('Ordinato per '+field+' '+(sortDir===1?'crescente':'decrescente')); }); th.addEventListener('keydown', e=> { if(e.key==='Enter' || e.key===' '){ e.preventDefault(); th.click(); } }); });
+  function updateSortIndicators(){ document.querySelectorAll('th.sortable').forEach(th=> { const active= th.dataset.sort===sortField; th.setAttribute('aria-sort', active ? (sortDir===1?'ascending':'descending') : 'none'); th.classList.remove('asc','desc'); if(active) th.classList.add(sortDir===1?'asc':'desc'); }); }
+  document.getElementById('showAssignedBtn').addEventListener('click', openAssignedPopup);
+  document.getElementById('search').addEventListener('input', ()=> { render(); announce('Ricerca aggiornata'); });
+  roleFilter.addEventListener('change', ()=> { render(); announce('Filtro ruolo applicato'); });
+  // Gestione aggiunta manuale giocatore: sempre marcato come presente nell'ultimo listone
+  document.getElementById('addPlayerForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const p = addPlayer(data, { name: fd.get('name'), realClub: fd.get('realClub'), roles: sortRoles(splitRolesString(fd.get('roles')||'')), quote: fd.get('quote') });
+    p.inLatestList = true;
+    saveData(data);
+    render();
+    e.target.reset();
+    announce('Giocatore aggiunto');
+  });
+  function parseCSV(text) { const lines = text.split(/\r?\n/).filter(l=>l.trim().length>0); return lines.map(line => { const semi = (line.match(/;/g)||[]).length; const comma=(line.match(/,/g)||[]).length; const delim = semi>comma?';':','; const out=[]; let cur=''; let inQuotes=false; for(let i=0;i<line.length;i++){ const ch=line[i]; if(ch==='"'){ inQuotes=!inQuotes; continue;} if(ch===delim && !inQuotes){ out.push(cur.trim()); cur=''; } else cur+=ch; } out.push(cur.trim()); return out; }); }
+  async function handleCsvImport(file) {
+    const status = document.getElementById('csvStatus');
+    status.textContent='Lettura...';
+    const content = await file.text();
+    const rows = parseCSV(content);
+    // Data di riferimento scelta
+    const rawDate = (listoneDateInput?.value||'').trim();
+    const validDay = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : new Date().toISOString().slice(0,10);
+    const snapshotIso = validDay + 'T00:00:00.000Z';
+    data.meta = data.meta || {}; data.meta.lastListoneDate = validDay;
+    const importedIds = new Set();
+    let added=0, updated=0;
+    const bulk = [];
+    rows.forEach(cols => {
+      const [giocatore, squadra, ruoli, quotazione] = cols;
+      if(!giocatore) return;
+      const existing = data.players.find(p => p.name.toLowerCase() === giocatore.toLowerCase());
+      const rolesArr = sortRoles(splitRolesString(ruoli||''));
+      const qNum = Number(quotazione)||0;
+      if(existing){
+        existing.realClub = squadra || existing.realClub;
+        if(rolesArr.length) existing.roles = rolesArr;
+        // Accumula per quoteHistory se cambiato
+        if(qNum>0 && qNum !== Number(existing.quote)) {
+          bulk.push({ playerId: existing.id, quote: qNum });
+        }
+    existing.inLatestList = true;
+    importedIds.add(existing.id);
+        updated++;
+      } else {
+        const p = addPlayer(data,{ name:giocatore, realClub:squadra, roles:rolesArr, quote:qNum });
+    p.inLatestList = true;
+    importedIds.add(p.id);
+        // Nuovo giocatore: registra quote iniziale in history
+        bulk.push({ playerId: p.id, quote: qNum });
+        added++;
+      }
+    });
+  // Marca tutti gli altri come non presenti nel listone corrente (rimangono solo in All-time)
+  data.players.forEach(pl => { if(!importedIds.has(pl.id)) pl.inLatestList = false; });
+  // Rimosso listener duplicato addPlayerForm e filtro locale non utilizzato (termini non definiti qui)
+    // Applica gli aggiornamenti quote SOLO alla history (mantiene i contratti esistenti basati su originalQuote)
+    function applyBulkQuotesLocal(){
+      bulk.forEach(entry => {
+        const pl = data.players.find(p=> p.id===entry.playerId);
+        if(!pl) return;
+        const newQ = Number(entry.quote);
+        if(!isFinite(newQ)) return;
+        pl.quoteHistory = Array.isArray(pl.quoteHistory)? pl.quoteHistory: [];
+        const last = pl.quoteHistory[pl.quoteHistory.length-1];
+        if(!last || Number(last.quote)!==newQ){ pl.quoteHistory.push({ date: entry.date || snapshotIso, quote: newQ }); }
+        pl.quote = newQ;
+      });
+    }
+    if(bulk.length){
+      import('./src/js/model.js')
+        .then(mod => {
+          try {
+            const fn = mod.bulkUpdatePlayerQuotes || mod.bulkUpdateQuotes;
+            if(typeof fn === 'function') fn(data, bulk, { date: snapshotIso }); else applyBulkQuotesLocal();
+          } catch(err){ console.error('Errore applicando bulkUpdatePlayerQuotes, fallback locale', err); applyBulkQuotesLocal();
+          }
+        })
+        .catch(err => { console.error('Import dynamic model.js fallito, uso fallback locale', err); applyBulkQuotesLocal(); })
+        .finally(()=>{ saveData(data); render(); updateLastDateBadge(); status.textContent=`Import completato (${validDay}). Aggiunti: ${added}, aggiornati: ${updated}`; announce('Import completato'); });
+    } else {
+      saveData(data); render(); updateLastDateBadge(); status.textContent=`Import completato (${validDay}). Nessuna variazione quote. Aggiunti: ${added}, aggiornati: ${updated}`; announce('Import completato');
+    }
+  }
+  document.getElementById('importCsvBtn').addEventListener('click', () => { const fileInput = document.getElementById('csvFile'); if(!fileInput.files[0]) { uiAlert('Seleziona un file CSV'); return; } handleCsvImport(fileInput.files[0]); });
+  function updateLastDateBadge(){ const el = document.getElementById('lastListoneDate'); if(!el) return; const d = data.meta?.lastListoneDate; el.textContent = d? `Ultimo listone: ${d}` : 'Nessuna data listone'; }
+  const listoneDateInput = document.getElementById('listoneDate');
+  function initListoneDate(){ data.meta = data.meta || {}; const last = data.meta.lastListoneDate; const today = new Date().toISOString().slice(0,10); listoneDateInput.value = last || today; updateLastDateBadge(); }
+  initListoneDate();
+  (function markCurrent(){ const cur=location.pathname.split('/').pop().toLowerCase(); document.querySelectorAll('.site-nav nav a').forEach(a=>{ if(a.getAttribute('href').toLowerCase()===cur){ a.classList.add('active'); a.setAttribute('aria-current','page'); } }); })();
+  updateSortIndicators();
+  render();
+  // Listen to storage changes from other tabs
+  window.addEventListener('storage', async (e)=>{
+    try{ if(!e || e.key!=='bbslData') return; const reloaded = await initData(); if(!reloaded) return; data = reloaded; try{ syncAllTimeFromClubs(); }catch(err){} render(); }catch(err){ console.error('storage event listone error', err); }
+  });
+  // Listen to internal updates from other pages
+  window.addEventListener('bbslDataUpdated', async (ev)=>{
+    try{ const reloaded = await initData(); if(!reloaded) return; data = reloaded; try{ syncAllTimeFromClubs(); }catch(err){} render(); }catch(err){ console.error('bbslDataUpdated listone error', err); }
+  });
+})();
+</script>
+<script src="src/js/back.js"></script>
+</body>
+</html>

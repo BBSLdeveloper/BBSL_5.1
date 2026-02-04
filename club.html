@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<title>Club</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="src/styles.css" />
+<style>
+/* Trofei club */
+.club-title-row { display:flex; align-items:flex-end; gap:20px; flex-wrap:wrap; }
+.club-trophy-row { display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; }
+.club-trophy { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:10px; font-weight:600; letter-spacing:.4px; color:#1e293b; text-transform:uppercase; }
+.club-trophy img { width:72px; height:72px; object-fit:contain; filter:drop-shadow(0 6px 12px rgba(0,0,0,0.36)); }
+.club-trophy .season-badge {
+  display:inline-block;
+  background: rgba(255,255,255,0.16);
+  color: #071028;
+  padding: 4px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight:700;
+  letter-spacing: .3px;
+  line-height:1;
+  box-shadow: 0 3px 8px rgba(2,6,23,0.18);
+  text-transform: none;
+}
+@media (max-width:720px){ .club-trophy img { width:56px; height:56px; } .club-trophy .season-badge { padding:3px 6px; font-size:10px; border-radius:8px; } }
+@media (max-width:720px){ .club-title-row { align-items:flex-start; } .club-trophy-row { gap:8px; } }
+/* ===== Hero header adjustments ===== */
+body.club-detail .club-hero-logo { width:160px; height:160px; border-radius:26px; background:rgba(255,255,255,0.15); display:flex; align-items:center; justify-content:center; overflow:hidden; box-shadow:0 4px 18px -6px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,0.18); }
+body.club-detail .club-hero-logo img, body.club-detail .club-hero-logo span { max-width:100%; max-height:100%; }
+body.club-detail .club-meta-cards { display:grid; grid-template-columns:repeat(2, minmax(90px, max-content)); gap:6px 14px; align-items:start; margin-top:4px; }
+body.club-detail .club-meta-cards .cm-card { background:rgba(255,255,255,0.18); padding:8px 10px; border-radius:12px; min-width:0; display:flex; flex-direction:column; gap:3px; width:auto; }
+/* Layout 2x2 fisso per i 4 riquadri anagrafici */
+/* Responsive: sotto 520px mantieni due colonne ma consenti adattamento */
+@media (max-width:520px){ body.club-detail .club-meta-cards { grid-template-columns:repeat(2, minmax(70px, 1fr)); gap:6px 10px; } }
+body.club-detail .club-meta-cards .cm-label { font-size:9px; letter-spacing:.6px; font-weight:600; opacity:.85; text-transform:uppercase; }
+body.club-detail .club-meta-cards .cm-value { font-size:12px; font-weight:600; letter-spacing:.35px; }
+body.club-detail .club-hero-metrics { gap:10px !important; }
+body.club-detail .club-hero-metrics .metric-block { background:rgba(255,255,255,0.18); padding:8px 10px; border-radius:14px; font-size:11px; display:flex; flex-direction:column; align-items:flex-start; line-height:1.15; }
+/* Pending contract styling */
+/* Rimosse classi pending-contract */
+.icon-btn.highlight { background:#16a34a !important; color:#fff !important; border:1px solid #15803d; }
+body.club-detail .club-hero-metrics .metric-block strong { font-size:11px; letter-spacing:.5px; }
+body.club-detail .club-hero-metrics .mini-progress { height:6px; border-radius:4px; }
+body.club-detail .club-hero-metrics.right-metrics { flex:0 0 auto !important; width:auto !important; min-width:150px; }
+body.club-detail .club-hero-metrics .metric-block { width:100%; }
+@media (max-width:860px){ body.club-detail .club-hero-logo { width:130px; height:130px; } }
+/* Riga giocatore in prestito (club cedente) */
+#rosterTable tbody tr.loaned-row { opacity:0.55; transition:opacity .18s ease; }
+#rosterTable tbody tr.loaned-row:hover { opacity:0.9; }
+/* Etichetta inline prestito */
+.note-loan { display:inline-block; margin-left:6px; padding:2px 6px; line-height:1.1; font-size:11px; font-weight:600; letter-spacing:.4px; border-radius:10px; background:#ececec; color:#444; text-transform:uppercase; vertical-align:middle; }
+@media (prefers-color-scheme:dark){ .note-loan { background:#2e3a46; color:#cfd8e3; } }
+</style>
+</head>
+<body class="club-detail">
+<header class="global-top-bar site-nav">
+  <div class="left-group">
+    <button class="back-btn" aria-label="Indietro" title="Indietro">◀</button>
+    <div class="brand"><span class="dot"></span><span>BBSL</span></div>
+  </div>
+  <nav aria-label="Navigazione principale">
+    <a href="home.html">Home</a>
+    <a href="clubs.html">Club</a>
+    <a href="competizioni.html">Competizioni</a>
+    <a href="listone.html">Listone</a>
+    <a href="asta.html">Asta</a>
+  <a href="mercato.html">Mercato</a>
+  <a href="albo.html">Albo d'oro</a>
+  <a href="savegame.html">Savegame</a>
+  </nav>
+</header>
+<main>
+  <div id="clubHeader" aria-live="polite"></div>
+  <section class="panel" aria-labelledby="rosterTitle">
+  <h2 id="rosterTitle">Rosa Attuale <button type="button" id="toggleRosterView" class="btn-sm btn-outline" style="margin-left:12px;">Statistiche</button><span id="statsRangeBox" style="display:none;margin-left:8px;"><button type="button" id="toggleStatsRange" class="btn-sm btn-outline">All-time</button></span><button type="button" id="addPenaltyBtn" class="btn-sm btn-outline" style="margin-left:8px;">Penalità</button></h2>
+    <table class="data-table table-compact contract-table" id="rosterTable" role="table" aria-describedby="rosterHelp">
+      <thead><tr role="row">
+        <th class="sortable" scope="col" data-sort="name">Giocatore</th>
+        <th class="sortable" scope="col" data-sort="roles">Ruoli</th>
+  <th class="sortable" scope="col" data-sort="quote">Quot. alla firma</th>
+  <th class="sortable" scope="col" data-sort="original">Originale</th>
+        <th class="sortable" scope="col" data-sort="years">Durata</th>
+        <th class="sortable" scope="col" data-sort="wage">Stip. annuo</th>
+        <th class="sortable" scope="col" data-sort="season0" id="seasonCol1"></th>
+        <th class="sortable" scope="col" data-sort="season1" id="seasonCol2"></th>
+        <th class="sortable" scope="col" data-sort="season2" id="seasonCol3"></th>
+        <th class="sortable" scope="col" data-sort="season3" id="seasonCol4"></th>
+        <th scope="col">Azioni</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  <!-- Info hint removed as requested -->
+    <div class="released-block" id="releasedSection" data-aria-hidden="true" aria-live="polite">
+      <h3 style="margin-top:0;">Giocatori Svincolati</h3>
+      <table class="data-table table-compact contract-table" id="releasedTable" role="table"><thead><tr><th>Giocatore</th><th>Ruoli</th><th>Stip. attuale</th><th>Scadenza</th><th>Azioni</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+  <section class="panel" id="financeSection" aria-labelledby="financeTitle">
+    <h2 id="financeTitle">Storico Operazioni Finanziarie <select id="yearFilter" aria-label="Filtra per anno"><option value="">Tutte</option></select></h2>
+    <table class="data-table table-compact" id="txTable" role="table"><thead><tr><th>Data</th><th>Descrizione</th><th>Operazione</th><th>Saldo</th></tr></thead><tbody></tbody></table>
+    <div id="balanceChartContainer" style="margin-top:24px;">
+      <h3 style="margin:0 0 8px 0;font-size:16px;">Andamento Saldo</h3>
+      <div id="balanceChart" class="balance-chart" aria-label="Grafico andamento saldo" role="img"></div>
+      <p id="balanceChartFallback" style="display:none;font-size:12px;color:#555;margin-top:6px;">Nessun dato per costruire il grafico.</p>
+    </div>
+  </section>
+</main>
+<div id="modalRoot" aria-live="assertive"></div>
+<script type="module">
+import { ensureAuth } from './src/js/auth.js';
+import { initData, saveData } from './src/js/storage.js';
+import { recalcClubWage, releasePlayer, editContract, deleteRosterEntry, currentSeasonYear, computeClubBudgetFromTransactions, syncAllClubBudgets, addFinancialTransaction, recomputeClubTransactions, normalizeTransactionsSchema, processExpiredLoans } from './src/js/model.js';
+import { uiAlert, uiConfirm, openCustomModal, applyWageIntensity, wageCellHTML, announce, escapeHtml, playerLinkHTML } from './src/js/ui.js';
+// Cache gruppi asta (esposta a livello modulo per popup)
+let _auctionGroupsCache = new Map();
+// Helper etichette aste reso globale per riuso nel popup
+const _phaseLabels = { estiva1:'Asta estiva', estiva2:'Asta di riparazione', invernale:'Asta invernale' };
+function _seasonLabel(year){ const next=String(year+1).slice(2); return year+"/"+next; }
+function getAuctionGroupLabel(g){
+  if(!g) return '';
+  const custom = g.txs.find(t=> t.meta?.auction?.groupLabel)?.meta.auction.groupLabel;
+  if(custom) return custom;
+  return `${_phaseLabels[g.phase]||('Asta '+g.phase)} ${_seasonLabel(g.year)}`;
+}
+// --- Utility data formatting (mancante prima) ---
+function formatItDate(iso){ if(!iso) return ''; const parts = iso.split('-'); if(parts.length!==3) return iso; return parts[2]+'/'+parts[1]+'/'+parts[0]; }
+// Formatta importi operazioni rimuovendo zeri superflui (es: 10.00 -> 10, 10.50 -> 10.5)
+function formatOpAmount(a){ const n=Number(a); if(isNaN(n)) return a; const r=Math.round(n*100)/100; return Number.isInteger(r)? r.toString(): r.toString(); }
+(async () => {
+  await ensureAuth();
+  let data = await initData();
+  // Auto ripristino prestiti scaduti prima di qualsiasi calcolo/render
+  processExpiredLoans(data);
+  data.meta = data.meta || {};
+  data.meta.albo = data.meta.albo || {};
+  normalizeTransactionsSchema(data);
+  syncAllClubBudgets(data);
+  (function markCurrent(){ const cur=location.pathname.split('/').pop().toLowerCase(); document.querySelectorAll('.site-nav nav a').forEach(a=>{ if(a.getAttribute('href').toLowerCase()===cur){ a.classList.add('active'); a.setAttribute('aria-current','page'); } }); })();
+
+  // === Applica gradiente intestazioni tabelle usando i due colori del club ===
+  try {
+    const params = new URLSearchParams(location.search);
+    const clubId = params.get('id');
+    const club = data.clubs.find(c=> c.id===clubId);
+    if(club && Array.isArray(club.colors) && club.colors.length){
+      const c1 = club.colors[0];
+      const c2 = club.colors[1] || club.colors[0];
+      const root = document.documentElement;
+      // Genera un gradiente diagonale morbido
+      root.style.setProperty('--club-grad', `linear-gradient(115deg, ${c1} 0%, ${c2} 70%)`);
+      // Determina automaticamente il colore del testo (bianco o quasi nero) in base alla luminanza media
+      const parseHex = h => { const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(h); if(!m) return null; let hex=m[1]; if(hex.length===3) hex=hex.split('').map(x=>x+x).join(''); const num=parseInt(hex,16); return { r:(num>>16)&255, g:(num>>8)&255, b:num&255 }; };
+      function luminance(col){ if(!col) return 0; const c=parseHex(col); if(!c) return 0; const srgb=[c.r,c.g,c.b].map(v=>{ v/=255; return v<=0.03928? v/12.92: Math.pow((v+0.055)/1.055,2.4); }); return 0.2126*srgb[0]+0.7152*srgb[1]+0.0722*srgb[2]; }
+      const lum = (luminance(c1)+luminance(c2))/2;
+      const fg = lum > 0.55 ? '#0d1522' : '#ffffff';
+      root.style.setProperty('--club-head-fg', fg);
+    }
+  } catch(e){ console.warn('Impossibile applicare gradiente intestazioni club', e); }
+  const params = new URLSearchParams(location.search);
+  const clubId = params.get('id');
+  const club = data.clubs.find(c=>c.id===clubId);
+  if(!club){ document.body.innerHTML='<p>Club non trovato</p>'; return; }
+  club.budget = computeClubBudgetFromTransactions(club);
+  saveData(data);
+  // Ordine ruoli fisso richiesto: POR - DC - B - DD - DS - E - M - C - T - W - A - PC
+  const fixedRoleOrder = ['POR','DC','B','DD','DS','E','M','C','T','W','A','PC'];
+  const fixedIndex = fixedRoleOrder.reduce((m,r,i)=>{m[r]=i;return m;},{});
+  const roleOrder = data.rolesOrder && data.rolesOrder.length ? data.rolesOrder : fixedRoleOrder; // mantieni meta ma fallback al fisso
+  const orderIndex = roleOrder.reduce((m,r,i)=>{m[r]=i;return m;}, { ...fixedIndex });
+  const sortRoles = roles => roles.slice().sort((a,b)=> (orderIndex[a]??999)-(orderIndex[b]??999));
+  const roleClass = r => { if (r==='POR') return 'role-gk'; if (['B','DC','DD','DS'].includes(r)) return 'role-def'; if (['E','M','C'].includes(r)) return 'role-mid'; if (['W','T'].includes(r)) return 'role-wing'; if (['A','PC'].includes(r)) return 'role-att'; return 'role-mid'; };
+  const roleBadgesHTML = roles => `<span class='role-badges'>${sortRoles(roles).map(r=>`<span class="role-badge ${roleClass(r)}" aria-label="Ruolo ${r}">${r}</span>`).join('')}</span>`;
+  function seasonHeaders() { const y=currentSeasonYear(); return [y,y+1,y+2,y+3]; }
+  function seasonLabelShort(y){ return `${y}-${String(y+1).slice(2)}`; }
+  const hdrYears = seasonHeaders();
+  ['seasonCol1','seasonCol2','seasonCol3','seasonCol4'].forEach((id,i)=>{ const el=document.getElementById(id); if(el){ const lab = seasonLabelShort(hdrYears[i]); el.textContent = lab; el.dataset.label = lab; }});
+  // Ordinamento di default: ruoli (POR -> ...) asc
+  let rosterSort = { key: 'roles', dir: 'asc' };
+  initSortableHeaders();
+  function inferAuctionPhaseFromDate(isoDate){
+    if(!isoDate) return null; const [y,m,d] = isoDate.split('-').map(n=>parseInt(n));
+    if(m===1 || (m===2 && d<=10)) return 'invernale';
+    if(m===7 || (m===8 && d<=15)) return 'estiva1';
+    if(m===8 && d>15 || m===9) return 'estiva2';
+    return null;
+  }
+  function migrateTransactions() {
+    if(!club.transactions) return;
+    // Heuristica: un acquisto fa parte di un gruppo Asta solo se è del tipo "Acquisto <Cognome>"
+    // senza indicazione del club di provenienza (" da <Club>").
+    // Nota: manteniamo valido il cognome con "Da " (D maiuscola) come in "Da Silva".
+    const isLikelyAuctionPurchase = (desc='') => {
+      if(!/^Acquisto\s/.test(desc)) return false; // uso case-sensitive per preservare " Da " nei cognomi
+      // Escludi operazioni non compatibili con asta
+      if(/\b(scambio|prestito|riscatto|cessione|bonus|budget)\b/i.test(desc)) return false;
+      // Se contiene la preposizione minuscola " da " -> è "acquisto da <club>", NON asta
+      if(/\sda\s/.test(desc)) return false;
+      // Pattern conservativo: solo lettere, spazi, apostrofi, punti e trattini dopo "Acquisto "
+      return /^Acquisto\s+[A-Za-zÀ-ÖØ-öø-ÿ' .-]+$/.test(desc.trim());
+    };
+    let changed=false;
+    // Mappa di transazioni asta già etichettate per facilitare ri-aggancio (date -> array di meta.auction {phase,year})
+    const existingAuctionMetaByDate = new Map();
+    (club.transactions||[]).forEach(t=>{ if(t.meta?.auction && t.date){ const arr = existingAuctionMetaByDate.get(t.date) || []; arr.push({ phase:t.meta.auction.phase, year:t.meta.auction.year }); existingAuctionMetaByDate.set(t.date, arr); } });
+    club.transactions.forEach(t=>{
+      if(!t.id) { t.id = 'tx_'+Math.random().toString(36).slice(2,10); changed=true; }
+      if(!t.meta) t.meta={};
+      if(!t.meta.type && /^Acquisto\s/i.test(t.description||'')) { t.meta.type='acquisto'; changed=true; }
+      if(t.meta.type==='acquisto') {
+        const looksAuction = isLikelyAuctionPurchase(t.description||'');
+        if(t.meta.auction && !looksAuction){ // rimuovi meta errato
+          delete t.meta.auction; changed=true; return; }
+        if(!t.meta.auction && looksAuction){
+          // 1) Prova ad ereditare phase/year da altra transazione asta già marcata stesso giorno
+          let inherited = null;
+            const sameDay = existingAuctionMetaByDate.get(t.date);
+            if(sameDay && sameDay.length){ inherited = sameDay[0]; }
+          // 2) Se non trovata, prova a cercare un'altra tx asta entro +/-1 giorno
+          if(!inherited){
+            const dateObj = new Date(t.date);
+            for(const [d, metas] of existingAuctionMetaByDate.entries()){
+              const diffDays = Math.abs((new Date(d).getTime() - dateObj.getTime())/86400000);
+              if(diffDays <= 1 && metas.length){ inherited = metas[0]; break; }
+            }
+          }
+          // 3) Se ancora niente, inferisci dalla data (potrebbe risultare estiva2 ma almeno raggruppa consistentemente)
+          if(!inherited){ const phase = inferAuctionPhaseFromDate(t.date); if(phase) inherited = { phase, year: parseInt(t.date.slice(0,4)) }; }
+          if(inherited){ t.meta.auction = { phase: inherited.phase, year: inherited.year, inferred: !sameDay }; changed=true; existingAuctionMetaByDate.set(t.date, (existingAuctionMetaByDate.get(t.date)||[]).concat([{ phase: inherited.phase, year: inherited.year }])); }
+        }
+      }
+      // (La rimozione condizionale è gestita sopra per evitare doppio controllo)
+      if(t.meta?.auction && t.meta.type!=='acquisto') { delete t.meta.auction; changed=true; }
+    });
+    if(changed) { recomputeClubTransactions(club); saveData(data); }
+  }
+  migrateTransactions();
+  seedPolentaHistory();
+  renderFinance();
+  function initSortableHeaders() {
+    const ths = document.querySelectorAll('#rosterTable thead th.sortable');
+    ths.forEach(th => {
+      if(!th.dataset.label) th.dataset.label = th.textContent.trim();
+      th.tabIndex=0; th.setAttribute('role','columnheader');
+      th.addEventListener('click', () => { const key = th.dataset.sort; if(rosterSort.key === key) { rosterSort.dir = rosterSort.dir==='asc' ? 'desc' : 'asc'; } else { rosterSort.key = key; rosterSort.dir='asc'; } updateHeaderSortIndicators(); renderRoster(); announce('Ordinato per '+th.dataset.label+' '+(rosterSort.dir==='asc'?'crescente':'decrescente')); });
+      th.addEventListener('keydown', e=> { if(e.key==='Enter' || e.key===' ') { e.preventDefault(); th.click(); } });
+    });
+    updateHeaderSortIndicators();
+  }
+  function updateHeaderSortIndicators() {
+    const ths = document.querySelectorAll('#rosterTable thead th.sortable');
+    ths.forEach(th => { th.classList.remove('asc','desc'); if(th.dataset.sort === rosterSort.key) th.classList.add(rosterSort.dir); th.setAttribute('aria-sort', th.dataset.sort===rosterSort.key ? (rosterSort.dir==='asc'?'ascending':'descending') : 'none'); });
+  }
+  function buildHeader() {
+    const h = document.getElementById('clubHeader');
+    const [c1,c2] = club.colors?.length?club.colors:['#334','#667'];
+    const gradient = `linear-gradient(100deg, ${c1}, ${c2})`;
+    let logoHtml='';
+    if(club.logo){
+      if(/^data:/i.test(club.logo)) { logoHtml = `<img src="${club.logo}" alt="Logo ${club.name}" style="max-width:100%;max-height:100%;object-fit:contain;"/>`; }
+      else { logoHtml = `<img src="${club.logo}" alt="Logo ${club.name}" style="max-width:100%;max-height:100%;object-fit:contain;" onerror="this.src='media/BBSL_Logo.png'"/>`; }
+    } else { logoHtml = `<span aria-hidden="true">${club.name.charAt(0).toUpperCase()}</span>`; }
+    // Costruisci trofei dal meta.albo (vittorie per anno per ogni competizione)
+    const COMP_TROPHIES = {
+      'div_a':'media/BBSL_Trofeo.png',
+      'div_b':'media/MBL_Trofeo.png',
+      'cup_tbakery':'media/T-BC_Trofeo.png',
+      'sup_olympus':'media/OSC_Trofeo.png'
+    };
+    function seasonDashLabel(y){ return `${y}-${String(y+1).slice(2)}`; }
+    const wins = [];
+    if(data.meta?.albo){
+      Object.entries(data.meta.albo).forEach(([compId, arr])=>{
+        (arr||[]).forEach(entry=>{ if(entry.clubId===club.id) wins.push({ compId, season: entry.season }); });
+      });
+    }
+    wins.sort((a,b)=> a.season - b.season || a.compId.localeCompare(b.compId));
+  // Helper: convert hex like #RRGGBB or #RGB to rgba with given alpha
+  function hexToRgba(hex, alpha){ try{ hex = (hex||'#334').trim(); if(!hex.startsWith('#')) hex = '#'+hex; if(hex.length===4){ hex = '#'+hex[1]+hex[1]+hex[2]+hex[2]+hex[3]+hex[3]; } const r = parseInt(hex.substr(1,2),16); const g = parseInt(hex.substr(3,2),16); const b = parseInt(hex.substr(5,2),16); return `rgba(${r},${g},${b},${alpha})`; }catch(e){ return `rgba(50,80,120,${alpha})`; } }
+  function luminanceForHex(hex){ try{ if(!hex.startsWith('#')) hex='#'+hex; if(hex.length===4) hex='#'+hex[1]+hex[1]+hex[2]+hex[2]+hex[3]+hex[3]; const r=parseInt(hex.substr(1,2),16)/255; const g=parseInt(hex.substr(3,2),16)/255; const b=parseInt(hex.substr(5,2),16)/255; const a=[r,g,b].map(c=> c<=0.03928 ? c/12.92 : Math.pow(((c+0.055)/1.055),2.4)); return 0.2126*a[0]+0.7152*a[1]+0.0722*a[2]; }catch(e){ return 0.2; } }
+  const primaryColor = (club.colors && club.colors[0]) ? club.colors[0] : '#334';
+  const badgeBg = hexToRgba(primaryColor, 0.18);
+  const badgeText = luminanceForHex(primaryColor) > 0.5 ? '#071028' : '#ffffff';
+  const trophyIcons = wins.map(w=>{
+      const img = COMP_TROPHIES[w.compId] ? `<img src='${COMP_TROPHIES[w.compId]}' alt='Trofeo ${w.compId}' />` : `<svg viewBox='0 0 24 24' aria-hidden='true' width='34' height='34'><path fill='currentColor' d='M5 3h14v3h3v4c0 3.31-2.69 6-6 6-.65 0-1.27-.1-1.85-.29L12 19l-2.15-3.29A5.978 5.978 0 0 1 8 16c-3.31 0-6-2.69-6-6V6h3V3Zm2 3v4c0 2.21 1.79 4 4 4s4-1.79 4-4V6H7Z'/></svg>`;
+  return `<div class='club-trophy' title='${w.compId} ${seasonDashLabel(w.season)}'>${img}<span class='season-badge' style="background:${badgeBg};color:${badgeText};">${seasonDashLabel(w.season)}</span></div>`;
+    }).join('');
+  // Conteggio rosa: esclude i giocatori ceduti in prestito (status 'loaned') dal club cedente
+  const rosterCount = club.roster.filter(r=> r.status==='active').length;
+    const rosterPerc = Math.min(100, Math.round(rosterCount/30*100));
+    const wagePerc = Math.min(100, Math.round((club.wageTotal||0)/110*100));
+    const budgetCls = club.budget>=300?'high': (club.budget>=120?'mid':'low');
+  h.innerHTML = `<section class='hero club-hero fade-in' style='background:${gradient};padding:12px 26px 16px;border-radius:26px;'>`
+  + `<div class='club-hero-inner' style='align-items:center;gap:26px;'>`
+  + `<div class='club-hero-logo' aria-label='Logo club'>${logoHtml}</div>`
+  + `<div class='info' style='flex:1;min-width:260px;display:flex;flex-direction:column;gap:12px;'>`
+          + `<div class='club-title-row'><h1 style='margin:0;font-size:56px;letter-spacing:1.5px;text-transform:uppercase;'>${club.name}</h1>`
+          + `<div class='club-trophy-row' aria-label='Trofei del club'>${trophyIcons||''}</div></div>`
+          + `<div class='club-meta-cards'>`
+            + `<div class='cm-card'><span class='cm-label'>Presidente</span><span class='cm-value'>${club.president||'-'}</span></div>`
+            + `<div class='cm-card'><span class='cm-label'>Fondazione</span><span class='cm-value'>${club.founded||'-'}</span></div>`
+            + `<div class='cm-card'><span class='cm-label'>Stadio</span><span class='cm-value'>${club.stadium||'-'}</span></div>`
+            + `<div class='cm-card'><span class='cm-label'>Città</span><span class='cm-value'>${club.city||'-'}</span></div>`
+          + `</div>`
+        + `</div>`
+  + `<div class='club-hero-metrics right-metrics' style='flex:0 0 auto;display:flex;flex-direction:column;gap:10px;align-items:stretch;justify-content:flex-start;min-width:150px;padding-right:18px;'>`
+            + `<div class='metric-block'><strong>Rosa</strong><div class='mini-progress'><span style='width:${rosterPerc}%;'></span></div><div style='margin-top:4px;'>${rosterCount}/30</div></div>`
+            + `<div class='metric-block'><strong>Ingaggi</strong><div class='mini-progress wage'><span style='width:${wagePerc}%;'></span></div><div style='margin-top:4px;'>${club.wageTotal}/110</div></div>`
+            + `<div class='metric-block'><strong>Budget</strong><div style='margin-top:2px;'><span class='badge-budget ${budgetCls}'>${club.budget}</span></div></div>`
+            + `<div style='margin-top:2px;'><button class='btn-ghost-white btn-sm' id='editClubBtn' aria-label='Modifica dati club' style='width:100%;padding:5px 10px;font-size:11px;border-radius:14px;line-height:1.1;'>Modifica Club</button></div>`
+        + `</div>`
+      + `</div>`
+    + `</section>`;
+    // Gradient intestazione sezione finanziaria
+    const finTitle = document.getElementById('financeTitle');
+    if(finTitle){
+      finTitle.style.background = gradient;
+      finTitle.style.color = '#fff';
+      finTitle.style.padding = '10px 16px';
+      finTitle.style.borderRadius = '16px';
+      finTitle.style.display = 'flex';
+      finTitle.style.alignItems = 'center';
+      finTitle.style.gap = '14px';
+      // Restyle select inside for contrast
+      const sel = finTitle.querySelector('select');
+      if(sel){
+        sel.style.background = 'rgba(255,255,255,0.15)';
+        sel.style.color = '#fff';
+        sel.style.border = '1px solid rgba(255,255,255,0.5)';
+        sel.style.margin = '0 0 0 8px';
+        sel.style.padding = '6px 10px';
+        sel.style.borderRadius = '10px';
+      }
+    }
+    document.getElementById('editClubBtn').addEventListener('click', openEditClubModal);
+    // Debug helpers: show only if explicitly enabled in localStorage
+    try {
+      if (localStorage && localStorage.getItem && localStorage.getItem('debugCanonical') === '1') {
+        const dbg = document.createElement('button'); dbg.className='btn-ghost-white btn-sm'; dbg.textContent='Repair ORIG'; dbg.style.marginLeft='8px'; dbg.addEventListener('click', async ()=>{
+          try {
+            const mod = await import('./src/js/storage.js');
+            const data = await mod.initData();
+            if(!data) return alert('Nessun savegame trovato');
+            // rebuild canonical map and migrate events
+            const cm = mod.rebuildCanonicalMap(data);
+            const pe = mod.migratePlayerEvents(data);
+            await mod.saveData(data);
+            alert('CanonicalMap rebuilt ('+Object.keys(cm).length+' entries). playerEvents rebuilt for '+Object.keys(pe).length+' players.');
+            // notify other pages
+            window.dispatchEvent(new Event('bbslDataUpdated'));
+            // re-render
+            renderRoster(); renderFinance();
+          } catch(err){ console.error('Debug repair error', err); alert('Errore: ' + err.message); }
+        });
+        const metrics = h.querySelector('.club-hero-metrics'); if(metrics) metrics.appendChild(dbg);
+      }
+    } catch(e) {}
+  }
+  function wageForSeason(entry, year) {
+    // Penalità: pesa come una riga a parte con periodo definito
+    if(entry.status==='penalty'){
+      // Usa solo i pesi manuali, altrimenti vuoto
+      if(entry.perYearWages && entry.perYearWages[year] != null) return entry.perYearWages[year];
+      return '';
+    }
+    // Prestiti (club cedente): mostra quota (wage ridotto) fino a loanEndSeason incluso, poi intero wage originale
+    if(entry.status==='loaned') {
+      const insideContract = year>=entry.startSeason && year<=entry.endSeason;
+      if(!insideContract) return '';
+      const original = (entry.loanOriginalWage != null ? entry.loanOriginalWage : entry.wage);
+      if(entry.loanEndSeason) {
+        if(year <= entry.loanEndSeason) return entry.wage; // quota pagata durante il prestito
+        return original; // dopo la scadenza il club paga di nuovo tutto
+      }
+      // Nessuna loanEndSeason salvata: assumiamo prestito in corso solo per stagione corrente -> mostra quota
+      return entry.wage;
+    }
+    // Prestito (club acquirente): entry.active con loanFrom -> mostra quota per ogni stagione fino a loanEndSeason
+    if(entry.loanFrom) {
+      if(entry.loanEndSeason) {
+        if(year >= entry.startSeason && year <= entry.loanEndSeason) return entry.wage;
+        return '';
+      }
+      return year === entry.startSeason ? entry.wage : '';
+    }
+    if(entry.status==='active' && year>=entry.startSeason && year<=entry.endSeason) return entry.wage;
+    if(entry.status==='released' && entry.releaseStartSeason && year>=entry.releaseStartSeason && year<=entry.endSeason) return Math.round(entry.wage*0.5);
+    return '';
+  }
+  function formatWageDisplay(val) {
+    if(val===null || val===undefined || val==='') return '';
+    const rounded = Math.round(Number(val)*1000)/1000; return rounded.toFixed(3).replace(/\.0+$/,'').replace(/\.(\d*?)0+$/,'.$1');
+  }
+  let rosterViewMode = 'contracts'; // 'contracts' | 'stats'
+  let statsRangeMode = 'season'; // 'season' | 'alltime'
+  document.getElementById('toggleRosterView').addEventListener('click', ()=>{
+    rosterViewMode = rosterViewMode === 'contracts' ? 'stats' : 'contracts';
+    document.getElementById('toggleRosterView').textContent = rosterViewMode === 'contracts' ? 'Statistiche' : 'Contratti';
+    // mostra/nasconde sub switch
+    const box = document.getElementById('statsRangeBox');
+    if(rosterViewMode==='stats'){ box.style.display='inline-block'; } else { box.style.display='none'; }
+    renderRoster();
+    announce('Vista '+ (rosterViewMode==='contracts'?'contratti':'statistiche'));
+  });
+  document.getElementById('toggleStatsRange').addEventListener('click', ()=>{
+    statsRangeMode = statsRangeMode === 'season' ? 'alltime' : 'season';
+    document.getElementById('toggleStatsRange').textContent = statsRangeMode === 'season' ? 'All-time' : 'In stagione';
+    renderRoster();
+    announce('Intervallo statistiche '+ (statsRangeMode==='season'?'stagione corrente':'all-time'));
+  });
+  function computePlayerStatsAll(playerId){
+    const player = data.players.find(p=>p.id===playerId);
+    const BONUS_KEYS = ['gol','assist','reteInv','rigParato','amm','esp','golSubito','autogol','rigSbagliato'];
+    const totals = { appearances:0, mvSum:0, mvCount:0, mfvSum:0, mfvCount:0 };
+    BONUS_KEYS.forEach(k=> totals[k]=0);
+    if(!player) return { appearances:0, mv:null, mfv:null, ...BONUS_KEYS.reduce((o,k)=>{o[k]=0;return o;}, {}) };
+
+    // Use canonical mapping so the club view counts appearances recorded under duplicates as well
+    const canonicalTarget = (data.meta && data.meta.canonicalMap && data.meta.canonicalMap[playerId]) || playerId;
+
+    function matchTs(m){
+      if(!m) return NaN; const fields=[m.date,m.playedAt,m.matchDate,m.ts,m.timestamp];
+      for(const f of fields){ if(f==null) continue; if(typeof f==='number' && isFinite(f)) return f; const t=Date.parse(f); if(!isNaN(t)) return t; }
+      return NaN;
+    }
+    const allMatches = Object.values(data.meta?.matches||{}).filter(Boolean);
+    const curSeasonStart = currentSeasonYear();
+    allMatches.forEach(m=>{
+      if(m.homeClubId!==club.id && m.awayClubId!==club.id) return;
+      const ts = matchTs(m); if(isNaN(ts)) return;
+      // For club page we want ALL appearances with this club (no original-only promotion/window filtering)
+      if(statsRangeMode==='season'){
+        let matchStart;
+        if(typeof m.season==='number') matchStart = m.season; else if(m.date){ try { const d=new Date(m.date); const y=d.getFullYear(); const mth=d.getMonth()+1; matchStart=(mth>=7)? y : (y-1); } catch(_){ matchStart=curSeasonStart; } }
+        if(matchStart!==curSeasonStart) return;
+      }
+      ['home','away'].forEach(side=>{
+        const lu = (m.lineups && m.lineups[side]) || { starters:[], bench:[] };
+        const clubIdInMatch = side==='home'? m.homeClubId : m.awayClubId;
+        if(clubIdInMatch!==club.id) return;
+        [...(lu.starters||[]), ...(lu.bench||[])].forEach(slot=>{
+          if(!slot) return;
+          // Match using canonical mapping so duplicates map to the same canonical original
+          const slotCanonical = (data.meta && data.meta.canonicalMap && data.meta.canonicalMap[slot.playerId]) || slot.playerId;
+          if(slotCanonical !== canonicalTarget) return;
+          const b = slot.bonuses || {};
+          if(slot.aVoto===true) totals.appearances++;
+          BONUS_KEYS.forEach(k=>{ const v=Number(b[k]||0); if(isFinite(v)) totals[k]+=v; });
+          const hasValidRaw = slot.voteRaw!=null && slot.aVoto===true && (''+slot.voteRaw).toUpperCase()!=='SV';
+          const hasValidTotal = slot.voteTotal!=null && slot.aVoto===true && (''+slot.voteTotal).toUpperCase()!=='SV';
+          if(hasValidRaw){ const vr=Number(slot.voteRaw); if(isFinite(vr)){ totals.mvSum+=vr; totals.mvCount++; } }
+          if(hasValidTotal){ const vt=Number(slot.voteTotal); if(isFinite(vt)){ totals.mfvSum+=vt; totals.mfvCount++; } }
+        });
+      });
+    });
+    const mv = totals.mvCount? Math.round(totals.mvSum/totals.mvCount*100)/100 : null;
+    const mfv = totals.mfvCount? Math.round(totals.mfvSum/totals.mfvCount*100)/100 : null;
+    return { appearances: totals.appearances, mv, mfv, ...BONUS_KEYS.reduce((o,k)=>{ o[k]=totals[k]; return o; },{}) };
+  }
+  // Aggiungi penalità: crea una riga pseudo-giocatore che pesa sul monte ingaggi
+  document.getElementById('addPenaltyBtn').addEventListener('click', ()=> openPenaltyModal());
+  function openPenaltyModal(penaltyId){
+    const editing = penaltyId ? club.roster.find(r=> r.status==='penalty' && r.id===penaltyId) : null;
+    const y0 = currentSeasonYear();
+    const labels = [y0, y0+1, y0+2, y0+3].map(seasonLabelShort);
+    const pyw = editing && editing.perYearWages ? editing.perYearWages : {};
+    const body = `<form id='penForm' style='display:flex;flex-direction:column;gap:10px;'>
+      <label>Nome penalità <input name='name' value='${editing? escapeHtml(editing.penaltyName||'') : ''}' required></label>
+      <fieldset style='border:1px solid #e2e8f0;border-radius:8px;padding:8px;'>
+        <legend style='font-size:12px;font-weight:600;padding:0 6px;'>Stipendio per stagione</legend>
+        <div style='display:grid;grid-template-columns:repeat(2,minmax(140px,1fr));gap:8px;'>
+          <label>${labels[0]} <input name='w0' type='number' step='0.001' min='0' value='${pyw[y0] != null ? pyw[y0] : (editing? editing.wage||'' : '')}'></label>
+          <label>${labels[1]} <input name='w1' type='number' step='0.001' min='0' value='${pyw[y0+1] != null ? pyw[y0+1] : ''}'></label>
+          <label>${labels[2]} <input name='w2' type='number' step='0.001' min='0' value='${pyw[y0+2] != null ? pyw[y0+2] : ''}'></label>
+          <label>${labels[3]} <input name='w3' type='number' step='0.001' min='0' value='${pyw[y0+3] != null ? pyw[y0+3] : ''}'></label>
+        </div>
+        <small style='font-size:11px;color:#555;'>Valori indipendenti dalla durata: verranno conteggiati così anche se la penalità dura meno.</small>
+      </fieldset>
+    </form>`;
+    const actions = [];
+    if(editing) actions.push({ key:'delete', label:'Elimina', variant:'btn-outline danger' });
+    actions.push({ key:'cancel', label:'Annulla', variant:'btn-outline', cancel:true });
+    actions.push({ key:'save', label: editing? 'Aggiorna' : 'Aggiungi' });
+    openCustomModal({ title: editing? 'Modifica penalità' : 'Nuova penalità', bodyHTML: body, actions }).whenClosed.then(async res => {
+      if(res.action==='cancel') return;
+      if(res.action==='delete' && editing){
+        // elimina la penalità
+        const idx = club.roster.findIndex(r=> r.status==='penalty' && r.id===editing.id);
+        if(idx!==-1){ club.roster.splice(idx,1); recalcClubWage(club, data); saveData(data); renderRoster(); announce('Penalità eliminata'); }
+        return;
+      }
+      if(res.action==='save'){
+        const fd = res.formData;
+        const name = (fd.get('name')||'').trim();
+        const y0 = currentSeasonYear();
+        // Raccogli salari per stagione (vuoti = ignorati)
+        const vals = [fd.get('w0'), fd.get('w1'), fd.get('w2'), fd.get('w3')];
+        const perYearWages = {};
+        vals.forEach((v,i)=>{ if(v!==null && v!=='' && !isNaN(Number(v))) perYearWages[y0+i] = Math.round(Number(v)*1000)/1000; });
+        if(!name){ uiAlert('Nome obbligatorio'); return; }
+        if(editing){
+          editing.penaltyName = name;
+          editing.perYearWages = perYearWages;
+          // Mantieni anche campo wage per compatibilità UI (mostra stagione corrente)
+          editing.wage = perYearWages[y0] != null ? perYearWages[y0] : 0;
+        } else {
+          const entry = {
+            id: 'pen_'+Math.random().toString(36).slice(2,10),
+            status: 'penalty',
+            penaltyName: name,
+            perYearWages,
+            wage: (perYearWages[y0] != null ? perYearWages[y0] : 0),
+            signedAt: new Date().toISOString(),
+            startSeason: currentSeasonYear(),
+            endSeason: currentSeasonYear() // non usato: durata non rilevante con perYearWages
+          };
+          club.roster.push(entry);
+        }
+        recalcClubWage(club, data);
+        saveData(data);
+        renderRoster();
+        announce(editing? 'Penalità aggiornata' : 'Penalità aggiunta');
+      }
+    });
+  }
+  function renderRoster() {
+    recalcClubWage(club, data); buildHeader();
+    const tbody = document.querySelector('#rosterTable tbody');
+    if(!tbody) return; tbody.innerHTML='';
+  const rows = club.roster.filter(r=> r.status==='active' || r.status==='loaned').map(r=>({ r, p: data.players.find(pl=>pl.id===r.playerId) })).filter(x=>x.p);
+    const thead = document.querySelector('#rosterTable thead tr');
+    if(rosterViewMode==='stats'){
+      // Build stats header with icons for bonus/malus (ordine: Presenze, MV, MFV, bonus/malus)
+      const icon = (key, title)=>`<img src="media/Bonus-Malus/${key === 'reteInv' ? 'ReteInviolata_Bonus.png' : (key==='gol' ? 'Gol_Bonus.png' : (key==='assist' ? 'Assist_Bonus.png' : (key==='rigParato' ? 'RigoreParato_Bonus.png' : (key==='amm' ? 'Ammonizione_Malus.png' : (key==='esp' ? 'Espulsione_Malus.png' : (key==='golSubito' ? 'GolSubito_Malus.png' : (key==='autogol' ? 'Autogol_Malus.png' : (key==='rigSbagliato' ? 'RigoreSbagliato_Malus.png' : ''))))))))}" alt="${title}" title="${title}" style="width:20px;height:20px;object-fit:contain;"/>`;
+      thead.innerHTML = '<th class="sortable" data-sort="name">Giocatore</th>'+
+        '<th class="sortable" data-sort="roles">Ruoli</th>'+
+        '<th title="Presenze">PRES</th><th title="Media Voto">MV</th><th title="Media Fantavoto">MFV</th>'+
+        `<th title="Gol">${icon('gol','Gol')}</th>`+
+        `<th title="Assist">${icon('assist','Assist')}</th>`+
+        `<th title="Reti inviolate">${icon('reteInv','Reti inviolate')}</th>`+
+        `<th title="Rigori parati">${icon('rigParato','Rigori parati')}</th>`+
+        `<th title="Ammonizioni">${icon('amm','Ammonizioni')}</th>`+
+        `<th title="Espulsioni">${icon('esp','Espulsioni')}</th>`+
+        `<th title="Gol subiti">${icon('golSubito','Gol subiti')}</th>`+
+        `<th title="Autogol">${icon('autogol','Autogol')}</th>`+
+        `<th title="Rigori sbagliati">${icon('rigSbagliato','Rigori sbagliati')}</th>`;
+    } else {
+      thead.innerHTML = '<th class="sortable" data-sort="name">Giocatore</th><th class="sortable" data-sort="roles">Ruoli</th><th class="sortable" data-sort="quote">Quot. alla firma</th><th class="sortable" data-sort="original">Originale</th><th class="sortable" data-sort="years">Durata</th><th class="sortable" data-sort="wage">Stip. annuo</th>'+
+        '<th class="sortable" data-sort="season0" id="seasonCol1">'+seasonLabelShort(hdrYears[0])+'</th>'+
+        '<th class="sortable" data-sort="season1" id="seasonCol2">'+seasonLabelShort(hdrYears[1])+'</th>'+
+        '<th class="sortable" data-sort="season2" id="seasonCol3">'+seasonLabelShort(hdrYears[2])+'</th>'+
+        '<th class="sortable" data-sort="season3" id="seasonCol4">'+seasonLabelShort(hdrYears[3])+'</th>'+
+        '<th>Azioni</th>';
+    }
+    initSortableHeaders();
+    rows.sort((a,b)=> rosterComparator(a,b));
+  rows.forEach(({r,p}) => {
+      const tr = document.createElement('tr');
+  if(r.status==='loaned') tr.classList.add('loaned-row');
+  if(rosterViewMode==='stats'){
+      const stats = computePlayerStatsAll(p.id);
+      const fmt = v => (v==null || v===0) ? '-' : v;
+      tr.innerHTML = `<td>${playerLinkHTML(r.playerId, p.name, { data })}</td>`+
+        `<td>${roleBadgesHTML(p.roles)}</td>`+
+        `<td>${fmt(stats.appearances)}</td>`+
+        `<td>${fmt(stats.mv)}</td>`+
+        `<td>${fmt(stats.mfv)}</td>`+
+        `<td>${fmt(stats.gol)}</td>`+
+        `<td>${fmt(stats.assist)}</td>`+
+        `<td>${fmt(stats.reteInv)}</td>`+
+        `<td>${fmt(stats.rigParato)}</td>`+
+        `<td>${fmt(stats.amm)}</td>`+
+        `<td>${fmt(stats.esp)}</td>`+
+        `<td>${fmt(stats.golSubito)}</td>`+
+        `<td>${fmt(stats.autogol)}</td>`+
+        `<td>${fmt(stats.rigSbagliato)}</td>`;
+      tbody.appendChild(tr);
+      return;
+    }
+    // Badge Originale/Duplicato: ora 'in prestito' SOLO per il club acquirente (entry con loanFrom). Il club cedente (status 'loaned') mantiene ORIG/DUP.
+    let badge;
+    const isBorrowed = !!r.loanFrom; // prestito in entrata
+    if(isBorrowed){
+      badge = `<span class="note-loan" title="Giocatore in prestito da altro club">in prestito</span>`;
+    } else {
+      badge = r.original ? `<span class='badge-original tooltip' aria-label='Giocatore originale'><span>ORIG</span><span class='tooltip-content'>Originale</span></span>` : `<span class='badge-duplicate tooltip' aria-label='Giocatore duplicato'><span>DUP</span><span class='tooltip-content'>Duplicato</span></span>`;
+    }
+    const currentYear = currentSeasonYear();
+    let currentWage = r.wage;
+    if(r.status==='loaned') {
+      if(r.loanEndSeason && currentYear > r.loanEndSeason) {
+        if(r.loanOriginalWage != null) currentWage = r.loanOriginalWage; // prestito scaduto: mostra full
+      } else if(r.loanEndSeason && currentYear <= r.loanEndSeason) {
+        currentWage = r.wage; // durante prestito: quota
+      } else if(!r.loanEndSeason) {
+        // prestito senza fine esplicita: lascia quota
+        currentWage = r.wage;
+      }
+    }
+    // Borrowed player (club acquirente): se prestito scaduto non mostrare più la quota nella colonna principale
+    if(r.loanFrom) {
+      if(r.loanEndSeason && currentYear > r.loanEndSeason) currentWage = '';
+      else if(!r.loanEndSeason && currentYear !== r.startSeason) currentWage = '';
+    }
+    const loanInline = r.status==='loaned' ? `<span class="note-loan" title="Giocatore ceduto in prestito: quota stipendio a carico del club finché dura il prestito">in prestito</span>` : '';
+  const pendingBadge = '';
+  tr.innerHTML = `<td>${playerLinkHTML(r.playerId, p.name, { data })}${loanInline} ${pendingBadge}</td><td>${roleBadgesHTML(p.roles)}</td><td>${r.originalQuote}</td><td>${badge}</td><td>${r.contractYears}</td><td class='wage-cell'>${wageCellHTML(currentWage)}</td>`+
+        `${hdrYears.map(y=>`<td class='wage-cell'>${wageCellHTML(wageForSeason(r,y))}</td>`).join('')}`+
+        `<td class='actions'>`+
+          `<button class='icon-btn btn-sm' data-edit='${r.playerId}' aria-label='Modifica contratto ${p.name}'>✏️</button>`+
+          `<button class='icon-btn btn-sm' data-release='${r.playerId}' aria-label='Svincola ${p.name}'>Svincola</button>`+
+          `<button class='icon-btn btn-sm danger' data-delete='${r.playerId}' aria-label='Elimina ${p.name}'>❌</button>`+
+        `</td>`;
+      tbody.appendChild(tr);
+    });
+    // Render penalità come ultime righe della rosa (sopra gli svincolati) solo in vista Contratti
+    if(rosterViewMode!=='stats'){
+      const penalties = club.roster.filter(r=> r.status==='penalty');
+      penalties.forEach(r => {
+        const tr = document.createElement('tr');
+        const currentWage = r.wage;
+        const badge = `<span class='badge-duplicate tooltip' aria-label='Penalità'><span>PEN</span><span class='tooltip-content'>Penalità</span></span>`;
+        tr.innerHTML = `<td>${escapeHtml(r.penaltyName||'Penalità')}</td>`+
+          `<td></td>`+
+          `<td></td>`+
+          `<td>${badge}</td>`+
+          `<td></td>`+
+          `<td class='wage-cell'>${wageCellHTML(currentWage)}</td>`+
+          `${hdrYears.map(y=>`<td class='wage-cell'>${wageCellHTML(wageForSeason(r,y))}</td>`).join('')}`+
+          `<td class='actions'>`+
+            `<button class='icon-btn btn-sm' data-pen-edit='${r.id}' aria-label='Modifica penalità'>✏️</button>`+
+            `<button class='icon-btn btn-sm danger' data-pen-delete='${r.id}' aria-label='Elimina penalità'>❌</button>`+
+          `</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+  const rel = club.roster.filter(r=>r.status==='released');
+    const relRoot = document.getElementById('releasedSection');
+    if(relRoot){
+      if(rel.length) {
+        relRoot.dataset.ariaHidden='false';
+        const rtbody=document.querySelector('#releasedTable tbody'); if(rtbody) { rtbody.innerHTML=''; }
+  // Ordina svincolati per ruolo primario (stesso ordine fissato per la rosa)
+        const primaryIndex = roles => { if(!Array.isArray(roles)||!roles.length) return 999; return Math.min(...roles.map(r=> orderIndex[r]??999)); };
+        const relSorted = rel.slice().sort((a,b)=> {
+          const pa = data.players.find(pl=>pl.id===a.playerId);
+          const pb = data.players.find(pl=>pl.id===b.playerId);
+          const ia = primaryIndex(pa?.roles||[]);
+          const ib = primaryIndex(pb?.roles||[]);
+          if(ia!==ib) return ia-ib;
+          const na = (pa?.name||'').toLowerCase();
+          const nb = (pb?.name||'').toLowerCase();
+          return na.localeCompare(nb);
+        });
+  relSorted.forEach(r=>{ const p=data.players.find(pl=>pl.id===r.playerId); if(!p) return; const half = Math.round(r.wage*0.5*1000)/1000; if(rtbody) rtbody.innerHTML += `<tr><td>${playerLinkHTML(r.playerId, p.name, { data })}</td><td>${roleBadgesHTML(p.roles)}</td><td class='wage-cell'>${wageCellHTML(half)}</td><td>${seasonLabelShort(r.endSeason)}</td><td><button class='icon-btn btn-sm danger' data-delete='${r.playerId}' aria-label='Rimuovi record svincolo ${p.name}'>❌</button></td></tr>`; });
+        if(rtbody) applyWageIntensity(rtbody);
+      } else { relRoot.dataset.ariaHidden='true'; }
+    }
+    applyWageIntensity(tbody);
+  }
+  function rosterComparator(a,b) {
+    const dir = rosterSort.dir === 'asc' ? 1 : -1; function num(v){ return typeof v==='number' ? v : (v===''? -Infinity : Number(v)); }
+    const key = rosterSort.key; const seasonsMap = { season0:0, season1:1, season2:2, season3:3 }; let va,vb;
+    switch(key) {
+      case 'name': va=a.p.name.toLowerCase(); vb=b.p.name.toLowerCase(); return va.localeCompare(vb)*dir;
+      case 'roles':
+        // Confronta in base al ruolo primario secondo ordine fisso
+        function primaryIndex(list){ if(!Array.isArray(list)||!list.length) return 999; return Math.min(...list.map(r=> orderIndex[r]??999)); }
+        va = primaryIndex(a.p.roles); vb = primaryIndex(b.p.roles); if(va!==vb) return (va-vb)*dir;
+        // secondario: confronto stringa ordinata
+        const sa = sortRoles(a.p.roles).join(','); const sb = sortRoles(b.p.roles).join(','); return sa.localeCompare(sb)*dir;
+      case 'quote': va=a.r.originalQuote; vb=b.r.originalQuote; return (va-vb)*dir;
+      case 'original':
+        // Solo prestiti in entrata (loanFrom) vengono messi dopo ORIG/DUP in ordinamento asc.
+        const loanA = !!a.r.loanFrom;
+        const loanB = !!b.r.loanFrom;
+        va = loanA ? -1 : (a.r.original? 1 : 0);
+        vb = loanB ? -1 : (b.r.original? 1 : 0);
+        return (vb-va)*dir;
+      case 'years': va=a.r.contractYears; vb=b.r.contractYears; return (va-vb)*dir;
+      case 'wage': va=a.r.wage; vb=b.r.wage; return (va-vb)*dir;
+      default:
+        if(key in seasonsMap) { const idx=seasonsMap[key]; const y=hdrYears[idx]; va=wageForSeason(a.r,y)||''; vb=wageForSeason(b.r,y)||''; return (num(va)-num(vb))*dir; }
+    }
+    return 0;
+  }
+  document.getElementById('rosterTable').addEventListener('click', async e => {
+    // Azioni penalità
+    if(e.target.dataset.penEdit){ e.preventDefault(); openPenaltyModal(e.target.dataset.penEdit); return; }
+    if(e.target.dataset.penDelete){ e.preventDefault(); const id=e.target.dataset.penDelete; if(await uiConfirm('Eliminare penalità?')){ const idx=club.roster.findIndex(r=> r.status==='penalty' && r.id===id); if(idx!==-1){ club.roster.splice(idx,1); recalcClubWage(club, data); saveData(data); renderRoster(); announce('Penalità eliminata'); } } return; }
+    const pid = e.target.dataset.release || e.target.dataset.edit || e.target.dataset.delete; if(!pid) return;
+    if(e.target.dataset.release) { const season = currentSeasonYear(); try { releasePlayer(data, club.id, pid, season); saveData(data); renderRoster(); announce('Giocatore svincolato'); } catch(err){ uiAlert(err.message); } }
+  else if(e.target.dataset.edit) { openEditContractModal(pid); }
+  else if(e.target.dataset.delete) { if(await uiConfirm('Eliminare dalla rosa?')) { deleteRosterEntry(data, club.id, pid); saveData(data); renderRoster(); announce('Giocatore eliminato dalla rosa'); } }
+  });
+  document.getElementById('releasedSection').addEventListener('click', async e => { const pid = e.target.dataset.delete; if(!pid) return; if(await uiConfirm('Eliminare definitivamente?')) { deleteRosterEntry(data, club.id, pid); saveData(data); renderRoster(); announce('Record svincolo eliminato'); } });
+  function openEditClubModal() {
+    const palette = ['#003366','#004c99','#0077b6','#0f766e','#15803d','#a21caf','#be123c','#c48c00','#111827','#6d28d9','#dc2626','#2563eb','#16a34a','#64748b'];
+    let sel = [...(club.colors||[])];
+    const body = `<form id='editClubForm' class='form-vertical' style='display:flex;flex-direction:column;gap:8px;'>
+      <label>Nome <input name='name' value='${escapeHtml(club.name)}' required></label>
+      <label>Presidente <input name='president' value='${escapeHtml(club.president||'')}'></label>
+      <label>Fondazione <input name='founded' value='${escapeHtml(club.founded||'')}'></label>
+      <label>Stadio <input name='stadium' value='${escapeHtml(club.stadium||'')}'></label>
+      <label>Città <input name='city' value='${escapeHtml(club.city||'')}'></label>
+      <label>Percorso Logo Statico <input name='logoPath' placeholder='media/nomefile.webp' value='${/^data:/i.test(club.logo)?'':escapeHtml(club.logo||'')}'></label>
+      <small class='text-muted' style='font-size:11px;'>Inserisci path relativo (media/). I dataURL legacy verranno rimossi.</small>
+      <div><strong style='font-size:12px;'>Colori</strong>
+        <div style='display:flex;flex-direction:column;gap:6px;margin:4px 0;'>
+          <div style='display:flex;align-items:center;gap:12px;flex-wrap:wrap;'>
+            <div style='display:flex;align-items:center;gap:6px;'>
+              <label style='display:flex;flex-direction:column;font-size:11px;align-items:flex-start;'>Primario
+                <input type='color' id='colorInput1' value='${(club.colors&&club.colors[0])||'#003366'}' style='padding:0;width:46px;height:32px;border:none;background:transparent;'>
+              </label>
+              <input id='colorHex1' value='${(club.colors&&club.colors[0])||'#003366'}' maxlength='9' style='width:80px;font-size:12px;padding:4px 6px;' aria-label='HEX primario'>
+              <button type='button' id='pickColor1' class='btn-sm btn-outline' style='font-size:11px;'>Contagocce</button>
+            </div>
+            <div style='display:flex;align-items:center;gap:6px;'>
+              <label style='display:flex;flex-direction:column;font-size:11px;align-items:flex-start;'>Secondario
+                <input type='color' id='colorInput2' value='${(club.colors&&club.colors[1])|| (club.colors&&club.colors[0]) || '#ffffff'}' style='padding:0;width:46px;height:32px;border:none;background:transparent;'>
+              </label>
+              <input id='colorHex2' value='${(club.colors&&club.colors[1])|| (club.colors&&club.colors[0]) || '#ffffff'}' maxlength='9' style='width:80px;font-size:12px;padding:4px 6px;' aria-label='HEX secondario'>
+              <button type='button' id='pickColor2' class='btn-sm btn-outline' style='font-size:11px;'>Contagocce</button>
+            </div>
+          </div>
+          <span style='font-size:11px;color:#555;'>Oppure scegli dalla palette rapida (max 2 colori):</span>
+          <div id='colorGrid' class='color-picker-grid'></div>
+        </div>
+      </div>
+    </form>`;
+    const { modalEl, whenClosed } = openCustomModal({ title:'Modifica Club', bodyHTML: body, actions:[{ key:'cancel', label:'Annulla', variant:'btn-outline', cancel:true }, { key:'save', label:'Salva' }] });
+    const grid = modalEl.querySelector('#colorGrid');
+  const paletteRender = () => { grid.innerHTML=''; palette.forEach(col => { const div=document.createElement('div'); div.className='color-swatch'+(sel.includes(col)?' selected':''); div.style.background=col; div.tabIndex=0; div.setAttribute('role','button'); div.addEventListener('click', ()=>{ if(sel.includes(col)) sel=sel.filter(c=>c!==col); else if(sel.length<2) sel.push(col); else sel[1]=col; // aggiorna inputs
+    if(sel[0]) { ci1.value=sel[0]; hex1.value=sel[0]; }
+    if(sel[1]) { ci2.value=sel[1]; hex2.value=sel[1]; }
+    paletteRender(); }); div.addEventListener('keydown',e=>{ if(['Enter',' '].includes(e.key)){ e.preventDefault(); div.click(); }}); grid.appendChild(div); }); };
+  // Sync da color input e hex manuale
+  const ci1 = modalEl.querySelector('#colorInput1'); const ci2 = modalEl.querySelector('#colorInput2');
+  const hex1 = modalEl.querySelector('#colorHex1'); const hex2 = modalEl.querySelector('#colorHex2');
+  function normalizeHex(v){ v=v.trim(); if(!v) return ''; if(!v.startsWith('#')) v='#'+v; if(/^#([0-9a-fA-F]{3,8})$/.test(v)) return v; return ''; }
+  function updateSelFromInputs(){ sel[0]=ci1.value; sel[1]=ci2.value; paletteRender(); }
+  ci1.addEventListener('input', ()=> { hex1.value=ci1.value; updateSelFromInputs(); });
+  ci2.addEventListener('input', ()=> { hex2.value=ci2.value; updateSelFromInputs(); });
+  hex1.addEventListener('change', ()=> { const v=normalizeHex(hex1.value); if(v){ ci1.value=v; sel[0]=v; if(sel.length===1) sel[1]=ci2.value; paletteRender(); } else { hex1.value=ci1.value; } });
+  hex2.addEventListener('change', ()=> { const v=normalizeHex(hex2.value); if(v){ ci2.value=v; sel[1]=v; if(sel.length===0) sel[0]=ci1.value; paletteRender(); } else { hex2.value=ci2.value; } });
+  // EyeDropper support
+  function attachEye(btn, inputColor, inputHex, index){ if(!('EyeDropper' in window)){ btn.style.display='none'; return; } btn.addEventListener('click', async ()=> { try { const eye=new EyeDropper(); const res=await eye.open(); inputColor.value=res.sRGBHex; inputHex.value=res.sRGBHex; sel[index]=res.sRGBHex; if(index===0 && sel.length===1) sel[1]=ci2.value; if(index===1 && sel.length===0) sel[0]=ci1.value; paletteRender(); } catch(e){} }); }
+  attachEye(modalEl.querySelector('#pickColor1'), ci1, hex1, 0);
+  attachEye(modalEl.querySelector('#pickColor2'), ci2, hex2, 1);
+    paletteRender();
+    whenClosed.then(res => {
+      if(res.action!=='save') return;
+      const fd = res.formData;
+      club.name = fd.get('name').trim();
+      club.president = fd.get('president').trim();
+      club.founded = fd.get('founded').trim();
+      club.stadium = fd.get('stadium').trim();
+      club.city = fd.get('city').trim();
+      if(sel.length) club.colors = sel;
+      const logoPath = (fd.get('logoPath')||'').trim();
+      if(logoPath) club.logo = logoPath; else if(!/^data:/i.test(club.logo)) club.logo='';
+  saveData(data);
+  renderRoster();
+  renderFinance(); // aggiorna anche grafico con nuovi colori
+  announce('Club aggiornato');
+    });
+  }
+  function openEditContractModal(playerId) {
+    const entry = club.roster.find(r=>r.playerId===playerId); if(!entry) return; const player = data.players.find(p=>p.id===playerId); if(!player) return;
+    const body = `<form id='editContractForm' style='display:flex;flex-direction:column;gap:8px;'>
+      <label>Quota firma <input name='quote' type='number' value='${entry.originalQuote}' required></label>
+      <label>Durata (1-4) <input name='years' type='number' min='1' max='4' value='${entry.contractYears}' required></label>
+      <label>Stagione inizio <input name='startSeason' type='number' value='${entry.startSeason}' required></label>
+      <label>Stato giocatore
+        <select name='originalFlag'>
+          <option value='1' ${entry.original? 'selected':''}>ORIG</option>
+          <option value='0' ${!entry.original? 'selected':''}>DUP</option>
+        </select>
+      </label>
+    </form>`;
+    openCustomModal({ title:`Contratto - ${escapeHtml(player.name)}`, bodyHTML: body, actions:[{ key:'cancel', label:'Annulla', variant:'btn-outline', cancel:true }, { key:'save', label:'Salva' }] }).whenClosed.then(async res => {
+      if(res.action!=='save') return;
+      const fd = res.formData;
+      try {
+        // 1) Aggiorna parametri contratto
+        editContract(data, club.id, playerId, fd.get('quote'), fd.get('startSeason'), fd.get('years'));
+        // 2) Applica ORIG/DUP manuale (garantito: non creerai mai due ORIG dello stesso giocatore)
+        const wantOrig = String(fd.get('originalFlag')) === '1';
+        // Azzera flag manuale e original su tutte le entry attive del giocatore
+        (data.clubs||[]).forEach(c=>{ (c.roster||[]).forEach(r=>{ if(r.playerId===playerId && r.status!=='released'){ r.originalManual = false; if(wantOrig) r.original = false; }}); });
+        // Imposta flag sulla entry corrente
+        entry.originalManual = wantOrig;
+        entry.original = wantOrig;
+        // 3) Ricalcola originalità rispettando override manuale e salva
+        try { const modModel = await import('./src/js/model.js'); if(modModel && typeof modModel.recomputeOriginality==='function'){ modModel.recomputeOriginality(data); } } catch(e) { console.warn('recomputeOriginality failed', e); }
+        saveData(data);
+        // 4) Ricostruisci canonicalMap ed eventi giocatore per riflettere ORIG, poi rerender
+        try {
+          const mod = await import('./src/js/storage.js');
+          if(mod && typeof mod.rebuildCanonicalMap==='function') mod.rebuildCanonicalMap(data);
+          if(mod && typeof mod.migratePlayerEvents==='function') mod.migratePlayerEvents(data);
+        } catch(e){ console.warn('Rebuild canonical/events failed', e); }
+        renderRoster();
+        announce('Contratto e stato ORIG/DUP aggiornati');
+        // Notifica globale per altre pagine aperte
+        try { window.dispatchEvent(new Event('bbslDataUpdated')); } catch(_){ }
+      } catch(err){ uiAlert(err.message); }
+    });
+  }
+  function seedPolentaHistory() {
+    club.transactions = club.transactions || [];
+    if (club.transactions.length) return;
+    const today = new Date().toISOString().slice(0,10);
+    const base = typeof club.budget==='number'?club.budget:0;
+    const tx = { id:'tx_seed_'+Math.random().toString(36).slice(2,8), date:today, description:'Saldo iniziale', prev:base, sign:'+', amount:0, delta:0, after:base, meta:{ seed:true } };
+    club.transactions.push(tx);
+    recomputeClubTransactions(club);
+    saveData(data);
+  }
+  function renderFinance() {
+    const yearSel = document.getElementById('yearFilter');
+    if (!yearSel) return;
+    const yearsAlready = new Set(Array.from(yearSel.options).map(o=>o.value));
+  // Mostra più recenti in alto: array originale è già cronologico (asc) dopo recompute -> semplicemente reverse
+  const rawTxsDesc = (club.transactions||[]).slice().reverse();
+  // === Raggruppamento aste: costruisci struttura gruppi (phase+year) ===
+  const auctionGroups = new Map(); // key -> { key, phase, year, txs:[], firstIndexDesc, lastIndexDesc }
+  rawTxsDesc.forEach((t, idxDesc) => {
+    const a = t.meta?.auction; if(!a) return; const key = a.year + '_' + a.phase; let g = auctionGroups.get(key); if(!g){ g={ key, phase:a.phase, year:a.year, txs:[], firstIndexDesc:idxDesc, lastIndexDesc:idxDesc }; auctionGroups.set(key,g); } g.txs.push(t); if(idxDesc < g.firstIndexDesc) g.firstIndexDesc = idxDesc; if(idxDesc > g.lastIndexDesc) g.lastIndexDesc = idxDesc; });
+  // Ordina le tx dentro ogni gruppo in ordine cronologico (asc) per calcoli coerenti
+  auctionGroups.forEach(g => { g.txs.sort((a,b)=> a.date===b.date ? 0 : (a.date < b.date ? -1 : 1)); });
+  // Salva globalmente per l'handler popup
+  _auctionGroupsCache = auctionGroups;
+  // Helper label default + salvataggio custom
+  // (label helpers ora globali: getAuctionGroupLabel)
+  // Costruisci lista display: iterando le tx discendenti e saltando quelle d'asta già rappresentate
+  const displayed = [];
+  const seenGroup = new Set();
+  for(let i=0;i<rawTxsDesc.length;i++){
+    const t = rawTxsDesc[i];
+    // Nascondi completamente operazioni '- 0'
+    if(t.sign==='-' && Number(t.amount)===0) continue;
+    if(t.meta?.auction){
+      const key = t.meta.auction.year + '_' + t.meta.auction.phase;
+      if(seenGroup.has(key)) continue; // già aggiunto
+  const g = auctionGroups.get(key);
+      if(!g){ displayed.push({ type:'tx', t }); continue; }
+      seenGroup.add(key);
+      // Calcolo aggregati: importi separati per segno; la richiesta riguarda acquisti (tutti '-') quindi somma negativa
+      // NON escludiamo -0 per prev/after; servono per catena saldo. Li escludiamo solo dalla somma spese.
+  const firstTx = g.txs[0];
+  // Saldo pre asta: after della transazione immediatamente precedente in ordine cronologico ascendente
+  const ascList = (club.transactions||[]); // ascendente
+  let earliestIdx = Infinity;
+  g.txs.forEach(tx => { const idx = ascList.findIndex(t=> t.id===tx.id); if(idx!==-1 && idx < earliestIdx) earliestIdx = idx; });
+  let balanceBefore;
+  if(earliestIdx!==Infinity && earliestIdx>0) {
+    balanceBefore = ascList[earliestIdx-1].after;
+  } else {
+    balanceBefore = typeof firstTx.prev==='number' ? firstTx.prev : (firstTx.after - firstTx.delta);
+  }
+  const spend = g.txs.filter(x=> x.sign==='-' && Number(x.amount)>0).reduce((s,x)=> s+Number(x.amount||0),0);
+  if(spend===0){
+    // Nessuna spesa reale: non mostrare né gruppo né transazioni zero
+    continue;
+  }
+  const balanceAfter = balanceBefore - spend;
+  displayed.push({ type:'auctionGroup', key, group:g, sign:'-', amount: spend, after: balanceAfter });
+    } else {
+      displayed.push({ type:'tx', t });
+    }
+  }
+  // Filtra per anno se necessario
+  const filterYear = yearSel.value;
+  function itemYear(item){ if(item.type==='tx'){ return item.t.date?.slice(0,4); } return item.group.year? String(item.group.year): null; }
+  const txs = displayed.filter(it => { if(!filterYear) return true; return itemYear(it) === filterYear; });
+    txs.forEach(t=> { if(t.date) { const y=t.date.slice(0,4); if(y && !yearsAlready.has(y)) { const opt=document.createElement('option'); opt.value=y; opt.textContent=y; yearSel.appendChild(opt); yearsAlready.add(y); } } });
+    if(!document.getElementById('addTxBtn')) {
+      const h2 = document.getElementById('financeTitle');
+      const btn = document.createElement('button'); btn.id='addTxBtn'; btn.className='btn-ghost-white btn-sm'; btn.type='button'; btn.style.marginLeft='8px'; btn.textContent='Nuova Operazione'; btn.addEventListener('click', () => openEditTransactionModal()); h2.appendChild(btn);
+    }
+    if(!document.getElementById('astaGroupsBtn')) {
+      const h2 = document.getElementById('financeTitle');
+      const btn2 = document.createElement('button'); btn2.id='astaGroupsBtn'; btn2.className='btn-ghost-white btn-sm'; btn2.type='button'; btn2.style.marginLeft='6px'; btn2.textContent='Gruppi Asta'; btn2.addEventListener('click', ()=> openAstaGroupModal()); h2.appendChild(btn2);
+    }
+    if(!document.getElementById('importHistBtn')) {
+      const h2 = document.getElementById('financeTitle');
+      const btn3 = document.createElement('button'); btn3.id='importHistBtn'; btn3.className='btn-ghost-white btn-sm'; btn3.type='button'; btn3.style.marginLeft='6px'; btn3.textContent='Import Storico'; btn3.addEventListener('click', ()=> openImportHistoricalModal()); h2.appendChild(btn3);
+    }
+    const tbody = document.querySelector('#txTable tbody');
+    if(!tbody) return;
+    tbody.innerHTML='';
+    if(!txs.length){
+      tbody.innerHTML = `<tr><td colspan='4' style='text-align:center;font-size:12px;color:#666;'>Nessuna operazione${filterYear? ' per '+filterYear:''}</td></tr>`; return;
+    }
+    txs.forEach(item => {
+      if(item.type==='tx'){
+        const t = item.t;
+        const tr = document.createElement('tr');
+        tr.dataset.txId = t.id;
+        const opStr = `${t.sign==='-'?'-':'+'} ${formatOpAmount(t.amount)}`;
+        tr.innerHTML = `<td>${formatItDate(t.date)}</td><td>${escapeHtml(t.description||'')}</td><td>${opStr}</td><td>${t.after}</td>`;
+        tr.tabIndex=0; tr.setAttribute('role','row');
+        tr.addEventListener('click', ()=> openEditTransactionModal(t.id));
+        tr.addEventListener('keydown', e=> { if(e.key==='Enter' || e.key===' ') { e.preventDefault(); openEditTransactionModal(t.id); }});
+        tbody.appendChild(tr);
+      } else if(item.type==='auctionGroup') {
+        const g = item.group;
+        const tr = document.createElement('tr');
+        tr.classList.add('auction-group-row');
+        tr.dataset.groupKey = item.key;
+  const label = getAuctionGroupLabel(g);
+        const opStr = `${item.sign} ${formatOpAmount(item.amount)}`;
+        // Usa data dell'ultima transazione del gruppo per collocazione temporale
+        const dateDisplay = formatItDate(g.txs[g.txs.length-1].date);
+        tr.innerHTML = `<td>${dateDisplay}</td><td><button type='button' class='auction-group-btn' data-group='${item.key}' style='all:unset;cursor:pointer;color:#2563eb;text-decoration:underline;'>${escapeHtml(label)}</button></td><td>${opStr}</td><td>${item.after}</td>`;
+        // Eventi su bottone (delegation possibile, ma aggiungo qui)
+        tr.querySelector('button.auction-group-btn').addEventListener('click', (e)=> { e.stopPropagation(); openSingleAuctionGroupModal(item.key); });
+        tbody.appendChild(tr);
+      }
+    });
+  // Dopo aver reso la tabella, renderizza il grafico saldo (sempre full history, non filtrato dall'anno)
+  renderBalanceChart();
+  }
+  // Modal singolo gruppo asta
+  function openSingleAuctionGroupModal(groupKey){
+    const g = _auctionGroupsCache.get(groupKey);
+    if(!g){ uiAlert('Gruppo non trovato'); return; }
+    const labelCurrent = getAuctionGroupLabel(g);
+    // Filtra transazioni con spesa 0 (acquisti a 0) dal popup
+    const visibleTxs = g.txs.filter(t => !(t.sign==='-' && Number(t.amount)===0));
+    // Calcoli diagnostici
+  const firstTx = g.txs[0];
+  const ascList = (club.transactions||[]);
+  let earliestIdx = Infinity; g.txs.forEach(tx => { const idx=ascList.findIndex(t=>t.id===tx.id); if(idx!==-1 && idx<earliestIdx) earliestIdx=idx; });
+  let saldoPreAsta; if(earliestIdx!==Infinity && earliestIdx>0) { saldoPreAsta = ascList[earliestIdx-1].after; } else { saldoPreAsta = typeof firstTx.prev==='number' ? firstTx.prev : (firstTx.after - firstTx.delta); }
+    const spesaTot = g.txs.filter(t=> t.sign==='-' && Number(t.amount)>0).reduce((s,t)=> s+Number(t.amount),0);
+    const saldoPostAsta = saldoPreAsta - spesaTot;
+    const summaryHTML = `<div style='background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:6px;font-size:11px;line-height:1.4;'>
+      <strong>Riepilogo</strong><br>
+      Saldo pre asta: <strong>${saldoPreAsta}</strong><br>
+      Somma spese asta: <strong>- ${formatOpAmount(spesaTot)}</strong><br>
+      Saldo finale post-asta: <strong>${saldoPostAsta}</strong>
+    </div>`;
+    const listHTML = visibleTxs.map(t=> `<li data-tx='${t.id}' style='margin:2px 0;'>${formatItDate(t.date)} – ${escapeHtml(t.description||'')} <strong>${t.sign==='-'?'-':'+'}${formatOpAmount(t.amount)}</strong> <button class='btn-inline' data-edit='${t.id}' style='font-size:11px;'>✏️</button></li>`).join('');
+    const body = `<form id='auctionGroupForm' style='display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow:auto;'>
+      <label style='font-size:12px;font-weight:600;'>Nome gruppo <input name='label' value='${escapeHtml(labelCurrent)}' style='width:100%;margin-top:4px;'></label>
+      ${summaryHTML}
+      <ul style='list-style:disc;margin:0 0 4px 18px;padding:0;font-size:12px;'>${listHTML}</ul>
+      <small style='font-size:11px;color:#555;'>Clic ✏️ per modificare singola operazione; il riepilogo aiuta a trovare differenze se nel periodo esistono altre operazioni non di asta.</small>
+    </form>`;
+    const { modalEl, whenClosed } = openCustomModal({ title:'Gruppo Asta', bodyHTML: body, actions:[{ key:'cancel', label:'Chiudi', variant:'btn-outline', cancel:true }, { key:'save', label:'Salva nome' }] });
+  modalEl.querySelectorAll('button[data-edit]').forEach(btn=> btn.addEventListener('click', e=> { e.preventDefault(); const id=btn.dataset.edit; openEditTransactionModal(id); }));
+    whenClosed.then(res=> {
+      if(res.action==='save'){
+        const label = (res.formData.get('label')||'').trim(); if(label){
+          // Salva label dentro ogni transazione del gruppo (ridondanza ma semplice)
+          g.txs.forEach(t=> { t.meta = t.meta||{}; t.meta.auction = t.meta.auction||{}; t.meta.auction.groupLabel = label; });
+          saveData(data);
+          renderFinance();
+          announce('Nome gruppo aggiornato');
+        }
+      }
+    });
+  }
+  function deleteTransaction(txId) {
+    const idx = (club.transactions||[]).findIndex(t=>t.id===txId);
+    if(idx===-1) return false;
+    club.transactions.splice(idx,1);
+    recomputeClubTransactions(club);
+    saveData(data);
+    renderFinance();
+    announce('Operazione eliminata');
+    return true;
+  }
+  function openEditTransactionModal(txId){
+    const editing = txId ? (club.transactions||[]).find(t=>t.id===txId) : null;
+    const body = `<form id='txForm' style='display:flex;flex-direction:column;gap:8px;'>
+      <label>Data <input name='date' type='date' value='${editing?editing.date:new Date().toISOString().slice(0,10)}' required></label>
+      <label>Descrizione <input name='description' value='${editing?escapeHtml(editing.description):''}' required></label>
+      <label>Segno <select name='sign'><option value='+' ${!editing || editing.sign==='+'?'selected':''}>+</option><option value='-' ${editing && editing.sign==='-'?'selected':''}>-</option></select></label>
+      <label>Importo <input name='amount' type='number' step='0.01' value='${editing?editing.amount:''}' required></label>
+    </form>`;
+    const actions = [];
+    if(editing) actions.push({ key:'delete', label:'Elimina', variant:'btn-outline danger' });
+    actions.push({ key:'cancel', label:'Annulla', variant:'btn-outline', cancel:true });
+    actions.push({ key:'save', label:'Salva' });
+    openCustomModal({ title: `${editing?'Modifica':'Nuova'} Operazione`, bodyHTML: body, actions }).whenClosed.then(async res => {
+      if(res.action==='cancel') return;
+      if(res.action==='delete' && editing) {
+        if(await uiConfirm('Eliminare operazione?')) { deleteTransaction(editing.id); renderFinance(); renderRoster(); }
+        return;
+      }
+      if(res.action==='save') {
+        const fd = res.formData;
+        const date = fd.get('date');
+        const description = (fd.get('description')||'').trim();
+        const sign = fd.get('sign');
+        const amount = Number(fd.get('amount'));
+        if(!description){ uiAlert('Descrizione obbligatoria'); return; }
+        if(isNaN(amount)||amount<=0){ uiAlert('Importo > 0'); return; }
+        if(editing){
+          editing.date=date; editing.description=description; editing.sign=sign; editing.amount=amount;
+          recomputeClubTransactions(club); saveData(data); announce('Operazione aggiornata');
+        } else {
+          addFinancialTransaction(data, club.id, { description, sign, amount }); announce('Operazione aggiunta');
+        }
+        renderFinance(); renderRoster();
+      }
+    });
+  }
+  // --- Storico: importazione bulk ---
+  function simpleIdHash(str){ let h=0; for(let i=0;i<str.length;i++){ h=(h*31 + str.charCodeAt(i))>>>0; } return h.toString(36); }
+  async function ensureXlsxLib(){
+    if(window.XLSX) return;
+    await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload=()=>res(); s.onerror=()=>rej(new Error('Impossibile caricare libreria XLSX')); document.head.appendChild(s); });
+  }
+  function convertAnyDateToISO(val){
+    if(!val) return '';
+    if(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(val)) return val; // already ISO
+    if(/^[0-9]{2}\/[0-9]{2}\/[0-9]{4}$/.test(val)){ const [d,m,y]=val.split('/'); return `${y}-${m}-${d}`; }
+    return val; // fallback
+  }
+  function parseOperazioneExpr(expr){
+    if(!expr) return null; const clean = (''+expr).replace(/\s+/g,'');
+    const m = clean.match(/^([0-9]+)([+-])([0-9]+)$/); // prev sign value (value = amount OR after depending on sign logic?)
+    if(!m) return null; const prev = Number(m[1]); const sign = m[2]; const val = Number(m[3]); return { prev, sign, raw: val };
+  }
+  function xlsxFileToCSV(file){
+    return ensureXlsxLib().then(()=> new Promise((resolve,reject)=>{
+      const fr = new FileReader();
+      fr.onload = e => {
+        try {
+          const dataArr = new Uint8Array(e.target.result);
+          const wb = XLSX.read(dataArr,{type:'array'});
+          const sheetName = wb.SheetNames[0];
+          const ws = wb.Sheets[sheetName];
+          const json = XLSX.utils.sheet_to_json(ws,{defval:''});
+          const rows = [];
+          json.forEach(obj => {
+            const lower = {}; Object.keys(obj).forEach(k=> lower[k.toLowerCase()] = obj[k]);
+            let date = (lower.date || lower.data || '').toString().trim();
+            date = convertAnyDateToISO(date);
+            const description = (lower.description || lower.descrizione || '').toString().trim();
+            let sign = (lower.sign || lower.segno || '').toString().trim();
+            let amount = (lower.amount || lower.importo || '').toString().trim();
+            // Se manca sign ma esiste importo e operazione in forma prev±valore prova a inferire
+            const oper = (lower.operazione || '').toString().trim();
+            if((!sign || !amount) && oper){
+              const parsed = parseOperazioneExpr(oper);
+              if(parsed){ sign = parsed.sign; amount = parsed.raw.toString(); }
+            }
+            if(!date || !description || !sign || !amount) return; // skip incompleti
+            rows.push({ date, description, sign, amount });
+          });
+          const header = 'date,description,sign,amount';
+          const csvRows = rows.map(r=> [r.date, r.description, r.sign, r.amount].map(v=> ('"'+v.replace(/"/g,'""')+'"')).join(','));
+          resolve(header+'\n'+csvRows.join('\n'));
+        } catch(err){ reject(err); }
+      };
+      fr.onerror = () => reject(new Error('Lettura file fallita'));
+      fr.readAsArrayBuffer(file);
+    }));
+  }
+  // Splitter CSV/TSV robusto con gestione di virgolette
+  function splitDelimitedLine(line, delim){
+    const out=[]; let cur=''; let inQuotes=false; for(let i=0;i<line.length;i++){ const ch=line[i];
+      if(ch==='"') { if(inQuotes && line[i+1]==='"'){ cur+='"'; i++; } else { inQuotes=!inQuotes; } continue; }
+      if(!inQuotes && ch===delim){ out.push(cur); cur=''; continue; }
+      cur+=ch;
+    }
+    out.push(cur);
+    return out;
+  }
+  function parseHistoricalRaw(raw){
+    const errors=[]; const warnings=[]; let rows=[];
+    if(!raw || !raw.trim()) { errors.push('Nessun dato'); return { rows:[], errors, warnings }; }
+    if(raw.trim().startsWith('[')) {
+      try { const arr = JSON.parse(raw); if(!Array.isArray(arr)) { errors.push('JSON non è un array'); } else { rows = arr; } } catch(e){ errors.push('JSON non valido'); }
+    } else { // CSV
+      const lines = raw.split(/\r?\n/).map(l=> l.replace(/[\uFEFF\u200B]/g,'')).filter(l=>l.trim());
+      if(!lines.length){ errors.push('CSV vuoto'); return { rows:[], errors, warnings }; }
+      let delim = ','; if(lines[0].split(',').length < 2 && lines[0].includes(';')) delim=';'; else if(lines[0].split(',').length<2 && lines[0].includes('\t')) delim='\t';
+      const headerParts = splitDelimitedLine(lines[0], delim).map(h=>h.replace(/^[\uFEFF]/,'').trim().toLowerCase());
+      console.log('[ImportStorico] Header rilevato:', headerParts, 'delim:', JSON.stringify(delim));
+      const header = headerParts;
+      const idx = (name)=> header.indexOf(name);
+      const di = idx('date')!==-1?idx('date'):idx('data');
+      const descI = idx('description')!==-1?idx('description'):idx('descrizione');
+      let signI= idx('sign'); if(signI===-1) signI = idx('segno');
+      let amountI = idx('amount'); if(amountI===-1) amountI = idx('importo');
+      const opI = idx('operazione');
+      const saldoI = idx('saldo');
+      if(di===-1||descI===-1){ errors.push('Mancano colonne data/descrizione'); return { rows:[], errors, warnings }; }
+      const needsOpParse = opI!==-1 && (signI===-1 || amountI===-1);
+      // Heuristica: formato italiano Data;Descrizione;;Operazione;Saldo dove la colonna "sign" contiene in realtà l'espressione prev±amount e la colonna "amount" contiene il saldo finale
+      let opInSignExpr=false;
+      if(!needsOpParse && opI===-1 && signI!==-1 && amountI!==-1){
+        let exprCount=0; let checked=0; for(let i=1;i<Math.min(lines.length,8);i++){ const partsTest = splitDelimitedLine(lines[i], delim); if(partsTest.length<=signI) continue; const cand = (partsTest[signI]||'').trim(); if(!cand) continue; checked++; if(/^[0-9]+\s*[+-]\s*[0-9]+$/.test(cand)) exprCount++; }
+        if(checked && exprCount && exprCount/checked >= 0.5) { opInSignExpr=true; console.log('[ImportStorico] Rilevato formato Operazione in colonna sign e saldo in colonna amount'); }
+      }
+      for(let i=1;i<lines.length;i++){
+        const parts = splitDelimitedLine(lines[i], delim);
+        if(i<=3) console.log('[ImportStorico] Line', i, parts);
+        if(parts.length < Math.max(di, descI, signI, amountI, opI, saldoI)+1){ warnings.push(`Riga ${i}: colonne insufficienti (trovate ${parts.length})`); }
+        if(!parts.length) continue;
+        let date = (parts[di]||'').trim(); date = convertAnyDateToISO(date);
+        let description = (parts[descI]||'').trim();
+        let sign = signI!==-1 ? (parts[signI]||'').trim() : '';
+        let amountTxt = amountI!==-1 ? (parts[amountI]||'').trim() : '';
+        let prevParsed = null;
+        if(needsOpParse){ const opExpr = (parts[opI]||'').trim(); const parsed = parseOperazioneExpr(opExpr); if(parsed){
+            sign = parsed.sign;
+            const amount = parsed.raw; amountTxt = amount.toString(); prevParsed = parsed.prev;
+          } else { if(opExpr) { errors.push(`Riga ${i}: operazione non valida (${opExpr})`); } continue; } }
+        else if(opInSignExpr){
+          const expr = sign; const parsed = parseOperazioneExpr(expr); if(parsed){ sign = parsed.sign; amountTxt = parsed.raw.toString(); prevParsed = parsed.prev; }
+          else { errors.push(`Riga ${i}: espressione operazione non valida (${expr})`); continue; }
+          // In questo caso amountTxt originale era il Saldo finale, lo conserviamo in saldoAfterTxt per eventuali futuri controlli coerenza
+        }
+        const saldoAfterTxt = saldoI!==-1 ? (parts[saldoI]||'').trim() : (opInSignExpr ? amountTxt : '');
+        rows.push({ date, description, sign, amount: amountTxt, prevParsed, saldoAfterTxt, __line:i });
+      }
+    }
+    return { rows, errors, warnings };
+  }
+  function normalizeHistoricalRows(rawRows){
+    const cleaned=[]; const errors=[]; const warnings=[];
+    rawRows.forEach((r,idx)=>{
+      const line = r.__line || idx+1;
+      const date = (r.date||'').trim(); const description=(r.description||'').trim(); const sign=(r.sign||'').trim(); let amountRaw = (r.amount!==undefined?r.amount:'').toString().trim();
+      if(!date||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) { errors.push(`Riga ${line}: data mancante o invalida`); return; }
+      if(!description){ errors.push(`Riga ${line}: descrizione mancante`); return; }
+      if(sign!=='+' && sign!=='-'){ errors.push(`Riga ${line}: sign deve essere + o -`); return; }
+      amountRaw = amountRaw.replace(',', '.');
+      const amount = Number(amountRaw);
+      if(!amount || amount<=0){ errors.push(`Riga ${line}: amount non valido`); return; }
+      cleaned.push({ date, description, sign, amount: Math.round(amount*100)/100, prevParsed: r.prevParsed, order: idx });
+    });
+    // Mantieni ordine originale (nessun sort alfabetico che alteri sequenza stessa data)
+    cleaned.sort((a,b)=> a.date===b.date ? a.order - b.order : (a.date<b.date?-1:1));
+    return { cleaned, errors, warnings };
+  }
+  function buildHistoricalTransactions(cleaned, { startingBalance=undefined, existingIds=new Set() }={}){
+    // Se startingBalance non fornito e la prima riga ha prevParsed, usalo
+    if(startingBalance===undefined && cleaned.length && cleaned[0].prevParsed!=null){ startingBalance = cleaned[0].prevParsed; }
+    if(startingBalance===undefined) startingBalance = 0;
+    let balance = startingBalance; const txs=[]; let newCount=0; let duplicate=0;
+    cleaned.forEach(r=>{
+      // Se r.prevParsed presente e diverso dal balance corrente, riallinea (assumiamo fonte verità file)
+      if(r.prevParsed!=null && r.prevParsed!==balance){ balance = r.prevParsed; }
+      const prev = balance; const delta = r.sign==='-'? -r.amount : r.amount; const after = prev + delta; balance = after;
+      const id = 'tx_'+simpleIdHash(`${r.date}|${r.description}|${r.sign}|${r.amount.toFixed(2)}`);
+      if(existingIds.has(id)) { duplicate++; return; }
+      const tx = { id, date:r.date, description:r.description, prev, sign:r.sign, amount:r.amount, delta, after, meta:{} };
+      txs.push(tx); newCount++;
+    });
+    return { txs, finalBalance: balance, newCount, duplicate, startingBalance };
+  }
+  function openImportHistoricalModal(){
+    const body = `<form id='histImportForm' style='display:flex;flex-direction:column;gap:8px;'>
+      <p style='margin:0;font-size:12px;'>Incolla dati (Excel/CSV) formato colonne: Data;Descrizione;;Operazione;Saldo oppure schema date,description,sign,amount.</p>
+      <textarea name='raw' id='histRaw' style='min-height:160px;font-family:monospace;' required></textarea>
+      <div style='display:flex;flex-direction:column;gap:4px;'>
+        <label style='font-size:12px;'>Carica file (.xlsx/.xls/..csv)
+          <input type='file' id='histFile' accept='.xlsx,.xls,.csv' style='margin-top:4px;'>
+        </label>
+      </div>
+      <small style='font-size:11px;color:#555;'>Operazione es: 600-598 (prev - spesa) oppure 2+10 (prev + ricavo). Il Saldo finale viene ricalcolato; quello nel file serve solo per controllo.</small>
+    </form>`;
+    openCustomModal({ title:'Import Storico', bodyHTML: body, actions:[{ key:'cancel', label:'Annulla', variant:'btn-outline', cancel:true }, { key:'analyze', label:'Analizza' }] }).whenClosed.then(res => {
+      if(res.action!=='analyze') return;
+      const raw = res.formData.get('raw');
+      if(!raw || !raw.trim()) { uiAlert('Textarea vuota: incolla o carica file prima di Analizza'); return; }
+      const pr = parseHistoricalRaw(raw);
+      if(pr.errors.length){ uiAlert('Errori parsing: '+pr.errors.slice(0,3).join('; ')); return; }
+      const norm = normalizeHistoricalRows(pr.rows);
+      if(norm.errors.length){ uiAlert('Errori: '+norm.errors.slice(0,5).join(' | ')); return; }
+      const existingIds = new Set((club.transactions||[]).map(t=>t.id));
+      // startingBalance: se esiste seed prendi suo after, altrimenti ultimo after
+      let startingBalance = 0;
+      const seed = (club.transactions||[]).find(t=>t.meta?.seed);
+      if(seed) startingBalance = seed.after; else if(club.transactions && club.transactions.length){ startingBalance = club.transactions[0].prev || 0; }
+      const build = buildHistoricalTransactions(norm.cleaned, { startingBalance, existingIds });
+      const summary = `<div style='max-height:50vh;overflow:auto;'><p style='font-size:12px;margin-top:0;'>Righe valide: ${norm.cleaned.length}<br>Nuove: ${build.newCount} - Duplicate ignorate: ${build.duplicate}<br>Saldo iniziale rilevato: ${build.startingBalance}<br>Saldo finale previsto: ${build.finalBalance}</p>
+        <label style='display:flex;align-items:center;gap:4px;font-size:12px;'><input type='checkbox' id='overwriteAll'> Sovrascrivi tutte le operazioni esistenti</label>
+        <p style='font-size:11px;color:#555;'>Sovrascrivi rimuove tutte le transazioni (backup salvato). Merge aggiunge solo nuove.</p></div>`;
+      openCustomModal({ title:'Conferma Import', bodyHTML: summary, actions:[{ key:'cancel', label:'Annulla', variant:'btn-outline', cancel:true }, { key:'import', label:'Importa' }] }).whenClosed.then(res2 => {
+        if(res2.action!=='import') return;
+        const overwrite = res2.modalEl.querySelector('#overwriteAll')?.checked;
+        if(!build.newCount && !overwrite){ uiAlert('Nessuna nuova transazione'); return; }
+        if(overwrite){
+          try { localStorage.setItem(`backup_club_${club.id}_`+Date.now(), JSON.stringify(club.transactions||[])); } catch(e){}
+          club.transactions = [];
+        }
+        if(overwrite){
+          let bal=0; build.txs.forEach(t=>{ t.prev=bal; t.delta = t.sign==='-'?-t.amount : t.amount; t.after = t.prev + t.delta; bal = t.after; });
+        }
+        club.transactions = (club.transactions||[]).concat(build.txs);
+        recomputeClubTransactions(club);
+        saveData(data);
+        renderFinance(); announce('Storico importato');
+      });
+    });
+    // Setup file handler
+    setTimeout(()=>{ const fileInput = document.getElementById('histFile'); const ta = document.getElementById('histRaw'); if(!fileInput||!ta) return; fileInput.addEventListener('change', async ()=> {
+      const f = fileInput.files[0]; if(!f) return; try {
+        if(/\.xlsx$/i.test(f.name) || /\.xls$/i.test(f.name)) { ta.value = 'Caricamento XLSX...'; const csv = await xlsxFileToCSV(f); ta.value = csv; announce('File Excel convertito'); }
+        else if(/\.csv$/i.test(f.name)) { const fr=new FileReader(); fr.onload=e=> { ta.value = e.target.result; announce('CSV caricato'); }; fr.readAsText(f); }
+        else { uiAlert('Formato non supportato'); }
+      } catch(err){ uiAlert('Errore lettura Excel: '+err.message); ta.value=''; }
+    }); },50);
+  }
+  function openAstaGroupModal(groupKey) {
+    const rawGroups = {};
+    (club.transactions||[]).forEach(t=> {
+      if(!(t.meta && t.meta.auction)) return;
+      if(t.sign==='-' && Number(t.amount)===0) return; // filtra -0
+      const phase = t.meta.auction.phase || 'sconosciuta';
+      const year = t.meta.auction.year != null ? t.meta.auction.year : 'NA';
+      const k = phase + '_' + year;
+      (rawGroups[k] = rawGroups[k]||{ phase, year, txs:[] }).txs.push(t);
+    });
+    const keys = Object.keys(rawGroups).filter(k=> rawGroups[k].txs.length>0);
+    if(!keys.length) { uiAlert('Nessun gruppo asta rilevato'); return; }
+    const root = document.getElementById('modalRoot');
+    let body = '';
+    keys.forEach(k => {
+      const grp = rawGroups[k];
+      const listArr = grp.txs.sort((a,b)=> a.date<b.date? -1:1)
+        .map(t=> `<li>${formatItDate(t.date)}: ${escapeHtml(t.description||'')} <strong>${t.sign==='-'?'-':'+'}${formatOpAmount(t.amount)}</strong></li>`);
+      const list = listArr.join('');
+      const phaseLabel = _phaseLabels[grp.phase] || ('Asta '+grp.phase);
+      const seasonLabel = grp.year==='NA' ? '' : ' ' + _seasonLabel(grp.year);
+      body += `<details ${groupKey===k?'open':''}><summary style='cursor:pointer;'>${escapeHtml(phaseLabel+seasonLabel)} (${listArr.length})</summary><ul style='margin:4px 0 10px 18px;font-size:12px;'>${list}</ul></details>`;
+    });
+    root.innerHTML = `<div class='modal-overlay'><div class='modal' role='dialog' aria-modal='true'>
+      <h3>Gruppi Asta</h3>
+      <div style='max-height:60vh;overflow:auto;'>${body}</div>
+      <div class='modal-actions'>
+        <button class='btn-sm' id='closeGroups'>Chiudi</button>
+      </div>
+    </div></div>`;
+    document.getElementById('closeGroups').addEventListener('click', ()=> root.innerHTML='');
+  }
+  document.getElementById('yearFilter').addEventListener('change', ()=> { renderFinance(); announce('Filtro anno aggiornato'); });
+  // === Grafico saldo storico ===
+  function renderBalanceChart(){
+    const container = document.getElementById('balanceChart');
+    const fallback = document.getElementById('balanceChartFallback');
+    if(!container) return;
+    const txsAsc = (club.transactions||[]).filter(t=> t.date && typeof t.after==='number').slice().sort((a,b)=> a.date<b.date? -1:1);
+    if(!txsAsc.length){ container.innerHTML=''; fallback.style.display='block'; return; } else { fallback.style.display='none'; }
+    // Costruisci serie con descrizione e delta; punto iniziale (pseudo) prima della prima operazione
+    const series = [];
+    const first = txsAsc[0];
+    if(typeof first.prev==='number'){
+      series.push({ date: first.date, t: new Date(first.date).getTime()-1000, value:first.prev, pseudo:true, description:'Saldo iniziale', delta:0 });
+    }
+    txsAsc.forEach(t=> {
+      const ts=new Date(t.date).getTime();
+      const delta = typeof t.prev==='number' ? (t.after - t.prev) : (t.sign==='-'? -Number(t.amount||0): Number(t.amount||0));
+      series.push({ date:t.date, t:ts, value:t.after, description:t.description||'', delta });
+    });
+    // Scale
+    const minT = Math.min(...series.map(p=>p.t));
+    const maxT = Math.max(...series.map(p=>p.t));
+    let minY = Math.min(...series.map(p=>p.value));
+    let maxY = Math.max(...series.map(p=>p.value));
+    if(minY===maxY){ minY -= 1; maxY += 1; }
+    const padY = (maxY - minY)*0.08; minY -= padY; maxY += padY;
+    const W = container.clientWidth || 800;
+    const H = 240;
+    const leftPad = 50; const rightPad = 16; const topPad = 12; const bottomPad = 28;
+    const innerW = W - leftPad - rightPad; const innerH = H - topPad - bottomPad;
+    function xScale(t){ return leftPad + ( (t - minT)/(maxT - minT || 1) ) * innerW; }
+    function yScale(v){ return topPad + (1 - (v - minY)/(maxY - minY || 1)) * innerH; }
+    // Path line & area
+    const lineD = series.map((p,i)=> `${i?'L':'M'}${xScale(p.t)},${yScale(p.value)}`).join(' ');
+    const pointsPath = series.map((p,i)=> `${i?'L':'M'}${xScale(p.t)},${yScale(p.value)}`).join(' ');
+    const areaD = `${pointsPath} L${xScale(series[series.length-1].t)},${yScale(minY)} L${xScale(series[0].t)},${yScale(minY)} Z`;
+    // Y grid (4 lines)
+    const yTicks = 4; const yStep = (maxY - minY)/yTicks; const yGrid = [];
+    for(let i=0;i<=yTicks;i++){ const yVal = minY + yStep*i; const yPos = yScale(yVal); yGrid.push({ y:yPos, v: yVal }); }
+    // X ticks: first, last, maybe mid if distance
+    const xTicksRaw = [series[0].t, series[series.length-1].t];
+    if(series.length>4){ const mid = series[Math.floor(series.length/2)].t; xTicksRaw.splice(1,0,mid); }
+    const xFormat = d=> { const dt=new Date(d); return dt.toLocaleDateString('it-IT',{ day:'2-digit', month:'2-digit', year: dt.getFullYear()!==new Date().getFullYear()?'2-digit':undefined }); };
+    const xTicks = xTicksRaw.map(t=> ({ x:xScale(t), t }));
+    // Tooltip elements (built after SVG injection)
+    // Colori club
+    const col1 = (club.colors && club.colors[0]) || '#2563eb';
+    const col2 = (club.colors && club.colors[1]) || col1;
+    const svg = `<svg width="100%" viewBox="0 0 ${W} ${H}" class="balance-svg" style="overflow:visible;font-family:system-ui,Segoe UI,sans-serif;">
+      <defs>
+        <linearGradient id="balGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${col1}" stop-opacity="0.45"/>
+          <stop offset="100%" stop-color="${col2}" stop-opacity="0"/>
+        </linearGradient>
+        <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+          <feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.25"/>
+        </filter>
+      </defs>
+      <rect x="0" y="0" width="${W}" height="${H}" fill="transparent" />
+      ${yGrid.map(g=> `<line x1="${leftPad}" x2="${W-rightPad}" y1="${g.y}" y2="${g.y}" stroke="#e5e7eb" stroke-width="1" />`).join('')}
+      <path d="${areaD}" fill="url(#balGrad)" />
+      <path d="${lineD}" fill="none" stroke="${col1}" stroke-width="2.2" filter="url(#shadow)" />
+      ${series.filter((_,i,arr)=> i===0 || i===arr.length-1).map(p=> `<circle cx="${xScale(p.t)}" cy="${yScale(p.value)}" r="4" fill="${col1}" />`).join('')}
+      <!-- Axes labels -->
+      ${yGrid.map(g=> `<text x="${leftPad-6}" y="${g.y+4}" font-size="10" text-anchor="end" fill="#475569">${Math.round(g.v)}</text>`).join('')}
+      ${xTicks.map(tk=> `<text x="${tk.x}" y="${H-6}" font-size="10" text-anchor="middle" fill="#475569" transform="rotate(0 ${tk.x} ${H-6})">${xFormat(tk.t)}</text>`).join('')}
+      <g id="balTooltip" style="display:none;pointer-events:none;">
+        <line id="balTipLine" x1="0" x2="0" y1="${topPad}" y2="${H-bottomPad}" stroke="#64748b" stroke-dasharray="3 3" />
+        <circle id="balTipDot" r="5" fill="#fff" stroke="#1d4ed8" stroke-width="2" />
+        <foreignObject id="balTipBox" x="0" y="0" width="160" height="60"></foreignObject>
+      </g>
+    </svg>`;
+    container.innerHTML = svg;
+    // Tooltip logic
+    const svgEl = container.querySelector('svg');
+    const tipGroup = container.querySelector('#balTooltip');
+    const tipLine = container.querySelector('#balTipLine');
+    const tipDot = container.querySelector('#balTipDot');
+    const tipBox = container.querySelector('#balTipBox');
+    function nearestPoint(px){
+      let best=null; let bestDist=Infinity;
+      series.forEach(p=> { const dx = Math.abs(xScale(p.t)-px); if(dx<bestDist){ bestDist=dx; best=p; } });
+      return best;
+    }
+    function formatDate(d){ const dt=new Date(d); return dt.toLocaleDateString('it-IT',{ day:'2-digit', month:'2-digit', year:'numeric' }); }
+    function showTip(evt){
+      const pt = svgEl.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY; const CTM = svgEl.getScreenCTM(); if(!CTM) return; const loc = pt.matrixTransform(CTM.inverse());
+      const p = nearestPoint(loc.x);
+      if(!p){ tipGroup.style.display='none'; return; }
+      const cx = xScale(p.t); const cy = yScale(p.value);
+      tipGroup.style.display='';
+      tipLine.setAttribute('x1', cx); tipLine.setAttribute('x2', cx);
+      tipDot.setAttribute('cx', cx); tipDot.setAttribute('cy', cy);
+      const boxX = Math.min(Math.max(cx - 80, 4), W-170);
+      const boxY = cy - 62 < 4 ? cy + 10 : cy - 62;
+      tipBox.setAttribute('x', boxX); tipBox.setAttribute('y', boxY);
+      const varSign = p.delta>0? '+' : (p.delta<0? '-' : '\u00B1');
+      const varAbs = Math.abs(p.delta);
+      const variationRow = p.pseudo ? '' : `<div>Variazione: <strong style='color:${p.delta>0?'#16a34a':(p.delta<0?'#dc2626':'#64748b')};'>${varSign} ${formatOpAmount(varAbs)}</strong></div>`;
+      const descRow = p.pseudo ? '' : `<div style='max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' title='${escapeHtml(p.description||'')}'>${escapeHtml(p.description||'')}</div>`;
+      const html = `<div xmlns='http://www.w3.org/1999/xhtml' style="background:#1e293b;color:#fff;padding:6px 8px;border-radius:6px;font-size:11px;line-height:1.3;box-shadow:0 2px 6px rgba(0,0,0,.25);">
+        <div style='font-weight:600;'>${formatDate(p.date)}</div>
+        ${descRow}
+        ${variationRow}
+        <div>Saldo: <strong>${p.value}</strong></div>
+      </div>`;
+      tipBox.innerHTML = html;
+    }
+    svgEl.addEventListener('mousemove', showTip);
+    svgEl.addEventListener('mouseleave', ()=> { tipGroup.style.display='none'; });
+  }
+  renderRoster();
+  // Re-render grafico on resize (debounced)
+  let __balResizeTimer; window.addEventListener('resize', ()=> { if(__balResizeTimer) clearTimeout(__balResizeTimer); __balResizeTimer = setTimeout(()=> renderBalanceChart(), 150); });
+})();
+</script>
+<script src="src/js/back.js"></script>
+</body>
+</html>
